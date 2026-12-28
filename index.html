@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -14,6 +13,11 @@
       --accent: #38bdf8;
       --accent-strong: #007bff;
       --shadow: 0 6px 18px rgba(15, 23, 42, 0.16);
+    }
+    body.dark.obsidian {
+      background: #020409;
+      --panel: rgba(10, 13, 22, 0.92);
+      --panel-border: rgba(148, 163, 184, 0.16);
     }
     body.dark {
       --panel: rgba(15, 23, 42, 0.90);
@@ -340,7 +344,14 @@
       <button id="menu-levels" class="menu-btn"><span>🗺️ Levels (1–1000)</span><span>›</span></button>
       <button id="menu-restart" class="menu-btn"><span><img class="menu-ico" src="assets/restart.png" alt="" onerror="this.remove()" />Restart Level</span><span>↻</span></button>
       <button id="menu-zoom-reset" class="menu-btn"><span>🔍 Reset Zoom (FIT)</span><span>1.0x</span></button>
-      <button id="menu-theme" class="menu-btn"><span><img class="menu-ico" src="assets/night.png" alt="" onerror="this.remove()" />Galaxy Dark Mode</span><span id="menu-theme-val">OFF</span></button>
+      <button id="menu-theme" class="menu-btn"><span><img class="menu-ico" src="assets/night.png" alt="" onerror="this.remove()" />Dark Mode</span><span id="menu-theme-val">ON</span></button>
+      <div style="display:flex;flex-direction:column;gap:6px;padding:8px 10px;border-radius:12px;background:rgba(56,189,248,0.08);border:1px solid var(--panel-border);">
+        <span style="font-size:12px;font-weight:800;">🌑 Dark Theme Style</span>
+        <div class="color-seg">
+          <button id="dark-galaxy" class="color-seg-btn active" type="button">Galaxy</button>
+          <button id="dark-obsidian" class="color-seg-btn" type="button">Pure Dark</button>
+        </div>
+      </div>
       <div style="display:flex;flex-direction:column;gap:6px;padding:8px 10px;border-radius:12px;background:rgba(56,189,248,0.08);border:1px solid var(--panel-border);">
         <span style="font-size:12px;font-weight:800;">🎨 Arrow Color</span>
         <div class="color-seg">
@@ -584,6 +595,7 @@
       combo: 0,
       comboTimeLeft: 0,
       darkMode: true,
+      darkStyle: "galaxy", // "galaxy" | "obsidian"
       arrowColorMode: "auto",
       previewArrowId: null,
       musicOn: true,
@@ -614,6 +626,8 @@
     try {
       var savedDark = localStorage.getItem("pawscape_dark");
       state.darkMode = savedDark === null ? true : savedDark === "1";
+      var savedDarkStyle = localStorage.getItem("pawscape_dark_style");
+      if (savedDarkStyle === "galaxy" || savedDarkStyle === "obsidian") state.darkStyle = savedDarkStyle;
       var savedColorMode = localStorage.getItem("pawscape_arrow_color");
       if (savedColorMode === "auto" || savedColorMode === "white" || savedColorMode === "black") {
         state.arrowColorMode = savedColorMode;
@@ -987,11 +1001,14 @@
         if (validDirs.length === 0) continue;
         var dirIdx = validDirs[Math.floor(rng() * validDirs.length)], exitDir = DIRS[dirIdx];
         var backX = head.x - exitDir.dx, backY = head.y - exitDir.dy;
-        var desiredLen = meta.easy ? (3 + Math.floor(rng() * 4)) : (6 + Math.floor(rng() * (9 + lvBoost)));
+        var rollLen = rng();
+        var desiredLen = meta.easy
+          ? (4 + Math.floor(rng() * 4))
+          : (rollLen < 0.15 ? (3 + Math.floor(rng() * 3)) : (10 + Math.floor(rng() * (12 + lvBoost))));
         var cells = [{ x: head.x, y: head.y }, { x: backX, y: backY }];
         occ[head.y * w + head.x] = idCounter; occ[backY * w + backX] = idCounter;
         var curX = backX, curY = backY, prevDir = (dirIdx + 2) % 4;
-        var turnsLeft = meta.easy ? (1 + Math.floor(rng() * 2)) : (3 + Math.floor(rng() * 5));
+        var turnsLeft = meta.easy ? (2 + Math.floor(rng() * 2)) : (4 + Math.floor(rng() * 6));
         var lastTurnSign = rng() < 0.5 ? 1 : -1;
         for (var step = 2; step < desiredLen; step++) {
           var turnDir = (prevDir + lastTurnSign + 4) % 4, altTurnDir = (prevDir - lastTurnSign + 4) % 4;
@@ -1014,7 +1031,7 @@
         arrows.push(createArrowObj(cells, exactDir));
       }
 
-      var pocketGoal = meta.easy ? target : Math.min(500, Math.max(88, target + 28));
+      var pocketGoal = meta.easy ? target : Math.min(500, Math.max(85, target));
       for (var j = 0; j < pool.length && arrows.length < pocketGoal; j++) {
         if ((j & 31) === 0 && Date.now() - startMs > 46) break;
         var c = pool[j];
@@ -1347,6 +1364,12 @@
     }
 
     function drawGalaxyNightSky(ts) {
+      if (state.darkStyle === "obsidian") {
+        ctx.fillStyle = "#020409";
+        ctx.fillRect(0, 0, viewW, viewH);
+        drawRisingWaterWave(ts);
+        return;
+      }
       var grad = ctx.createLinearGradient(0, 0, viewW * 0.35, viewH);
       grad.addColorStop(0, "#050714"); grad.addColorStop(0.45, "#0d102b"); grad.addColorStop(0.78, "#161136"); grad.addColorStop(1, "#090d20");
       ctx.fillStyle = grad; ctx.fillRect(0, 0, viewW, viewH);
@@ -1585,8 +1608,16 @@
 
     function applyTheme() {
       document.body.classList.toggle("dark", state.darkMode);
-      elMenuThemeVal.textContent = state.darkMode ? "ON" : "OFF";
-      try { localStorage.setItem("pawscape_dark", state.darkMode ? "1" : "0"); } catch (e) {}
+      document.body.classList.toggle("obsidian", state.darkMode && state.darkStyle === "obsidian");
+      elMenuThemeVal.textContent = state.darkMode ? (state.darkStyle === "obsidian" ? "PURE" : "GALAXY") : "OFF";
+      var gBtn = document.getElementById("dark-galaxy");
+      var oBtn = document.getElementById("dark-obsidian");
+      if (gBtn) gBtn.classList.toggle("active", state.darkStyle === "galaxy");
+      if (oBtn) oBtn.classList.toggle("active", state.darkStyle === "obsidian");
+      try {
+        localStorage.setItem("pawscape_dark", state.darkMode ? "1" : "0");
+        localStorage.setItem("pawscape_dark_style", state.darkStyle);
+      } catch (e) {}
     }
     function applyArrowColorMode(mode) {
       state.arrowColorMode = mode;
@@ -1611,6 +1642,8 @@
     document.getElementById("menu-restart").onclick = function () { loadLevel(state.level); };
     document.getElementById("menu-zoom-reset").onclick = function () { state.zoom = 1.0; state.panX = 0; state.panY = 0; closeAllModals(); updateHUD(); };
     document.getElementById("menu-theme").onclick = function () { state.darkMode = !state.darkMode; applyTheme(); };
+    document.getElementById("dark-galaxy").onclick = function () { state.darkMode = true; state.darkStyle = "galaxy"; applyTheme(); };
+    document.getElementById("dark-obsidian").onclick = function () { state.darkMode = true; state.darkStyle = "obsidian"; applyTheme(); };
     document.getElementById("menu-music").onclick = function () { state.musicOn = !state.musicOn; elMenuMusicVal.textContent = state.musicOn ? "ON" : "OFF"; if (state.musicOn) unlockAudio(); };
     document.getElementById("menu-sfx").onclick = function () { state.sfxOn = !state.sfxOn; elMenuSfxVal.textContent = state.sfxOn ? "ON" : "OFF"; if (state.sfxOn) unlockAudio(); };
     document.getElementById("menu-reset").onclick = function () { state.completed.clear(); try { localStorage.removeItem("pawscape_done"); localStorage.removeItem("pawscape_tutorial_seen"); } catch (e) {} loadLevel(1); };
