@@ -813,6 +813,8 @@
       warn93: false,
       timeTotal: 60,
       timeLeft: 60,
+        smoothHazardRatio: 0,
+  lastTimerTickTs: 0,
       waveMoves: 0,
       waveGoal: 10,
       paused: false,
@@ -1620,7 +1622,9 @@
       state.hearts = 7; state.hints = 3; state.activeHintArrowId = null; state.nudgeArrowId = null; state.nudgeT = 0;
       state.warn60 = state.warn80 = state.warn87 = state.warn93 = false;
       state.timeTotal = 60;
-      state.timeLeft = 60;
+      state.timeLeft = 60;   
+    state.smoothHazardRatio = 0;
+    state.lastTimerTickTs = performance.now();
       state.waveMoves = 0;
       state.waveGoal = 10;
       state.paused = state.ended = state.defeatAnimActive = state.reunionActive = false;
@@ -1855,251 +1859,92 @@
     }
 
     function drawRisingWaterWave(ts) {
-      var elapsedRatio = 1 - (state.timeTotal > 0 ? Math.max(0, Math.min(1, state.timeLeft / state.timeTotal)) : 0);
-      var liquidTop = viewH * (1 - (0.08 + elapsedRatio * 0.86));
-      var tSec = ts * 0.001;
-      var elId = (state.element && state.element.id) || "water";
-      var th = state.theme;
+  var total = state.timeTotal > 0 ? state.timeTotal : 60;
+  var baseElapsed = 1 - Math.max(0, Math.min(1, state.timeLeft / total));
+  var subSec = 0;
+  if (!state.paused && !state.ended && !state.defeatAnimActive && state.lastTimerTickTs > 0) {
+    subSec = Math.min(1, Math.max(0, (performance.now() - state.lastTimerTickTs) / 1000)) / total;
+  }
+  var targetRatio = Math.min(1, baseElapsed + subSec);
+  if (typeof state.smoothHazardRatio !== "number") {
+    state.smoothHazardRatio = targetRatio;
+  } else if (state.smoothHazardRatio > targetRatio + 0.04) {
+    state.smoothHazardRatio = targetRatio;
+  } else {
+    state.smoothHazardRatio += (targetRatio - state.smoothHazardRatio) * 0.14;
+  }
 
-      ctx.save();
-      if (elId === "fire") {
-        // Rising fire / lava flames from bottom to liquidTop
-        var fg = ctx.createLinearGradient(0, liquidTop - 16, 0, viewH);
-        fg.addColorStop(0, "rgba(253, 224, 71, 0.55)");
-        fg.addColorStop(0.32, "rgba(249, 115, 22, 0.52)");
-        fg.addColorStop(1, "rgba(185, 28, 28, 0.65)");
-        ctx.fillStyle = fg;
-        ctx.beginPath();
-        ctx.moveTo(0, viewH);
-        for (var xf = 0; xf <= viewW + 20; xf += 20) {
-          var flame = Math.abs(Math.sin(xf * 0.045 + tSec * 5.2)) * 18 + Math.cos(xf * 0.09 - tSec * 7.1) * 7;
-          ctx.lineTo(xf, liquidTop - flame);
-        }
-        ctx.lineTo(viewW, viewH);
-        ctx.closePath();
-        ctx.fill();
+  var liquidTop = viewH * (1 - (0.08 + state.smoothHazardRatio * 0.86));
+  var tSec = (ts || performance.now()) * 0.001;
+  var elId = (state.element && state.element.id) || "water";
+  var th = state.theme || {};
 
-        // Flickering fire tongues
-        for (var fi = 0; fi < 14; fi++) {
-          var fx = ((fi + 0.5) / 14) * viewW + Math.sin(tSec * 2.5 + fi) * 14;
-          var fh = 22 + ((Math.sin(tSec * 6.5 + fi * 1.9) + 1) * 0.5) * 32;
-          ctx.fillStyle = fi % 2 === 0 ? "rgba(251, 146, 60, 0.55)" : "rgba(254, 240, 138, 0.50)";
-          ctx.beginPath();
-          ctx.moveTo(fx - 12, liquidTop + 8);
-          ctx.quadraticCurveTo(fx, liquidTop - fh, fx + 12, liquidTop + 8);
-          ctx.closePath();
-          ctx.fill();
-        }
-      } else if (elId === "snow") {
-        // Rising snowdrift & ice-crystal bank
-        var sg = ctx.createLinearGradient(0, liquidTop, 0, viewH);
-        sg.addColorStop(0, "rgba(224, 242, 254, 0.58)");
-        sg.addColorStop(1, "rgba(148, 163, 184, 0.48)");
-        ctx.fillStyle = sg;
-        ctx.beginPath();
-        ctx.moveTo(0, viewH);
-        for (var xs = 0; xs <= viewW + 24; xs += 24) {
-          ctx.lineTo(xs, liquidTop + Math.sin(xs * 0.018 + tSec * 1.6) * 10);
-        }
-        ctx.lineTo(viewW, viewH); ctx.closePath(); ctx.fill();
-        ctx.fillStyle = "rgba(255,255,255,0.75)";
-        for (var si = 0; si < 18; si++) {
-          var sx = ((si * 67 + tSec * 28) % (viewW + 40)) - 20;
-          var sy = viewH - (((tSec * 65 + si * 43) % Math.max(40, viewH - liquidTop)));
-          ctx.beginPath(); ctx.arc(sx, sy, 2.2 + (si % 3) * 1.4, 0, Math.PI * 2); ctx.fill();
-        }
-      } else if (elId === "bubbles") {
-        // Oxygen / glowing rising bubbles
-        var og = ctx.createLinearGradient(0, liquidTop, 0, viewH);
-        og.addColorStop(0, "rgba(125, 211, 252, 0.36)");
-        og.addColorStop(1, "rgba(14, 165, 233, 0.45)");
-        ctx.fillStyle = og;
-        ctx.beginPath(); ctx.moveTo(0, viewH);
-        for (var xo = 0; xo <= viewW + 24; xo += 24) ctx.lineTo(xo, liquidTop + Math.sin(xo * 0.025 + tSec * 2.2) * 8);
-        ctx.lineTo(viewW, viewH); ctx.closePath(); ctx.fill();
-        ctx.strokeStyle = "rgba(224, 242, 254, 0.72)";
-        ctx.lineWidth = 1.5;
-        for (var oi = 0; oi < 16; oi++) {
-          var ox = ((oi * 53 + Math.sin(tSec * 2 + oi) * 18) % viewW + viewW) % viewW;
-          var oy = viewH - (((tSec * 85 + oi * 57) % Math.max(50, viewH - liquidTop)));
-          var orad = 4 + (oi % 4) * 2.8;
-          ctx.beginPath(); ctx.arc(ox, oy, orad, 0, Math.PI * 2); ctx.stroke();
-        }
-      } else if (elId === "radiation") {
-        // Radiation neon green/yellow hazard wave + rings
-        var rg = ctx.createLinearGradient(0, liquidTop, 0, viewH);
-        rg.addColorStop(0, "rgba(163, 230, 53, 0.52)");
-        rg.addColorStop(1, "rgba(77, 124, 15, 0.62)");
-        ctx.fillStyle = rg;
-        ctx.beginPath(); ctx.moveTo(0, viewH);
-        for (var xr = 0; xr <= viewW + 24; xr += 24) ctx.lineTo(xr, liquidTop + Math.sin(xr * 0.032 + tSec * 3.8) * 10);
-        ctx.lineTo(viewW, viewH); ctx.closePath(); ctx.fill();
-        ctx.strokeStyle = "rgba(250, 204, 21, 0.65)";
-        ctx.lineWidth = 1.8;
-        for (var ri = 0; ri < 6; ri++) {
-          var rcx = ((ri + 0.5) / 6) * viewW;
-          var rcy = liquidTop + 26 + ((ri % 2) * 24);
-          var rrad = 8 + ((tSec * 24 + ri * 9) % 22);
-          ctx.beginPath(); ctx.arc(rcx, rcy, rrad, 0, Math.PI * 2); ctx.stroke();
-        }
-      } else if (elId === "toxic") {
-        // Toxic acid sludge (sickly lime/emerald + rising fumes)
-        var tg = ctx.createLinearGradient(0, liquidTop, 0, viewH);
-        tg.addColorStop(0, "rgba(52, 211, 153, 0.55)");
-        tg.addColorStop(1, "rgba(6, 95, 70, 0.68)");
-        ctx.fillStyle = tg;
-        ctx.beginPath(); ctx.moveTo(0, viewH);
-        for (var xt = 0; xt <= viewW + 24; xt += 24) ctx.lineTo(xt, liquidTop + Math.cos(xt * 0.028 - tSec * 2.9) * 11);
-        ctx.lineTo(viewW, viewH); ctx.closePath(); ctx.fill();
-        ctx.fillStyle = "rgba(167, 243, 208, 0.45)";
-        for (var ti = 0; ti < 10; ti++) {
-          var tx = ((ti * 79 + tSec * 22) % viewW);
-          var ty = liquidTop - ((tSec * 55 + ti * 29) % 48);
-          ctx.beginPath(); ctx.arc(tx, ty, 5 + (ti % 3) * 3, 0, Math.PI * 2); ctx.fill();
-        }
-      } else if (elId === "poison") {
-        // Green Poison (zeher) rising wave + glowing neon green venom bubbles
-        var pg = ctx.createLinearGradient(0, liquidTop, 0, viewH);
-        pg.addColorStop(0, "rgba(132, 204, 22, 0.62)");
-        pg.addColorStop(0.5, "rgba(34, 197, 94, 0.66)");
-        pg.addColorStop(1, "rgba(20, 83, 45, 0.78)");
-        ctx.fillStyle = pg;
-        ctx.beginPath(); ctx.moveTo(0, viewH);
-        for (var xp = 0; xp <= viewW + 24; xp += 24) ctx.lineTo(xp, liquidTop + Math.sin(xp * 0.028 + tSec * 3.1) * 10);
-        ctx.lineTo(viewW, viewH); ctx.closePath(); ctx.fill();
-        ctx.fillStyle = "rgba(190, 242, 100, 0.65)";
-        for (var pi = 0; pi < 16; pi++) {
-          var px = ((pi * 61 + Math.cos(tSec * 2.1 + pi) * 16) % viewW + viewW) % viewW;
-          var py = viewH - (((tSec * 78 + pi * 45) % Math.max(45, viewH - liquidTop)));
-          ctx.beginPath(); ctx.arc(px, py, 3.5 + (pi % 4) * 2.2, 0, Math.PI * 2); ctx.fill();
-        }
-      } else if (elId === "boom") {
-        // Explosive Boom blast wave (bright orange/yellow shockwaves & burst rings)
-        var bg = ctx.createLinearGradient(0, liquidTop - 10, 0, viewH);
-        bg.addColorStop(0, "rgba(254, 240, 138, 0.72)");
-        bg.addColorStop(0.35, "rgba(249, 115, 22, 0.68)");
-        bg.addColorStop(1, "rgba(127, 29, 29, 0.78)");
-        ctx.fillStyle = bg;
-        ctx.beginPath(); ctx.moveTo(0, viewH);
-        for (var xb = 0; xb <= viewW + 18; xb += 18) {
-          var spike = Math.abs(Math.sin(xb * 0.08 + tSec * 9.0)) * 22;
-          ctx.lineTo(xb, liquidTop - spike);
-        }
-        ctx.lineTo(viewW, viewH); ctx.closePath(); ctx.fill();
-        ctx.strokeStyle = "rgba(254, 240, 138, 0.85)";
-        ctx.lineWidth = 2.5;
-        for (var bi = 0; bi < 4; bi++) {
-          var bx = ((bi + 0.5) / 4) * viewW;
-          var by = liquidTop + 18 + Math.sin(tSec * 6 + bi) * 12;
-          var br = 12 + ((tSec * 65 + bi * 19) % 38);
-          ctx.beginPath(); ctx.arc(bx, by, br, 0, Math.PI * 2); ctx.stroke();
-        }
-      } else if (elId === "lava") {
-        var lg = ctx.createLinearGradient(0, liquidTop, 0, viewH);
-        lg.addColorStop(0, "rgba(251, 146, 60, 0.72)");
-        lg.addColorStop(1, "rgba(127, 29, 29, 0.84)");
-        ctx.fillStyle = lg;
-        ctx.beginPath(); ctx.moveTo(0, viewH);
-        for (var xl = 0; xl <= viewW + 24; xl += 24) ctx.lineTo(xl, liquidTop + Math.sin(xl * 0.018 + tSec * 1.8) * 12);
-        ctx.lineTo(viewW, viewH); ctx.closePath(); ctx.fill();
-      } else if (elId === "acid") {
-        var acg = ctx.createLinearGradient(0, liquidTop, 0, viewH);
-        acg.addColorStop(0, "rgba(190, 242, 100, 0.65)");
-        acg.addColorStop(1, "rgba(21, 128, 61, 0.76)");
-        ctx.fillStyle = acg;
-        ctx.beginPath(); ctx.moveTo(0, viewH);
-        for (var xac = 0; xac <= viewW + 24; xac += 24) ctx.lineTo(xac, liquidTop + Math.cos(xac * 0.035 + tSec * 4.2) * 9);
-        ctx.lineTo(viewW, viewH); ctx.closePath(); ctx.fill();
-      } else if (elId === "lightning") {
-        var ltg = ctx.createLinearGradient(0, liquidTop, 0, viewH);
-        ltg.addColorStop(0, "rgba(253, 224, 71, 0.58)");
-        ltg.addColorStop(1, "rgba(30, 58, 138, 0.68)");
-        ctx.fillStyle = ltg;
-        ctx.beginPath(); ctx.moveTo(0, viewH);
-        for (var xlt = 0; xlt <= viewW + 20; xlt += 20) ctx.lineTo(xlt, liquidTop + (Math.random() - 0.5) * 18);
-        ctx.lineTo(viewW, viewH); ctx.closePath(); ctx.fill();
-      } else if (elId === "smoke") {
-        var smg = ctx.createLinearGradient(0, liquidTop, 0, viewH);
-        smg.addColorStop(0, "rgba(148, 163, 184, 0.58)");
-        smg.addColorStop(1, "rgba(30, 41, 59, 0.76)");
-        ctx.fillStyle = smg;
-        ctx.beginPath(); ctx.moveTo(0, viewH);
-        for (var xsm = 0; xsm <= viewW + 24; xsm += 24) ctx.lineTo(xsm, liquidTop + Math.sin(xsm * 0.016 + tSec * 1.5) * 14);
-        ctx.lineTo(viewW, viewH); ctx.closePath(); ctx.fill();
-      } else if (elId === "plasma") {
-        var plg = ctx.createLinearGradient(0, liquidTop, 0, viewH);
-        plg.addColorStop(0, "rgba(232, 121, 249, 0.60)");
-        plg.addColorStop(1, "rgba(67, 56, 202, 0.72)");
-        ctx.fillStyle = plg;
-        ctx.beginPath(); ctx.moveTo(0, viewH);
-        for (var xpl = 0; xpl <= viewW + 24; xpl += 24) ctx.lineTo(xpl, liquidTop + Math.sin(xpl * 0.03 + tSec * 3.8) * 11);
-        ctx.lineTo(viewW, viewH); ctx.closePath(); ctx.fill();
-      } else if (elId === "sand") {
-        var sdg = ctx.createLinearGradient(0, liquidTop, 0, viewH);
-        sdg.addColorStop(0, "rgba(253, 224, 71, 0.52)");
-        sdg.addColorStop(1, "rgba(146, 64, 14, 0.68)");
-        ctx.fillStyle = sdg;
-        ctx.beginPath(); ctx.moveTo(0, viewH);
-        for (var xsd = 0; xsd <= viewW + 24; xsd += 24) ctx.lineTo(xsd, liquidTop + Math.sin(xsd * 0.02 + tSec * 2.5) * 10);
-        ctx.lineTo(viewW, viewH); ctx.closePath(); ctx.fill();
-      } else if (elId === "cold") {
-        // Cold frost / cryo blue-cyan rising wave + crystal shards
-        var cg = ctx.createLinearGradient(0, liquidTop, 0, viewH);
-        cg.addColorStop(0, "rgba(103, 232, 249, 0.56)");
-        cg.addColorStop(1, "rgba(8, 145, 178, 0.66)");
-        ctx.fillStyle = cg;
-        ctx.beginPath(); ctx.moveTo(0, viewH);
-        for (var xc = 0; xc <= viewW + 24; xc += 24) ctx.lineTo(xc, liquidTop + Math.sin(xc * 0.03 + tSec * 2.1) * 8);
-        ctx.lineTo(viewW, viewH); ctx.closePath(); ctx.fill();
-        ctx.strokeStyle = "rgba(236, 254, 255, 0.78)";
-        ctx.lineWidth = 1.6;
-        for (var ci = 0; ci < 10; ci++) {
-          var cx = ((ci * 73) % viewW);
-          var cy = liquidTop - ((tSec * 40 + ci * 19) % 36);
-          ctx.beginPath();
-          ctx.moveTo(cx, cy - 8); ctx.lineTo(cx + 5, cy); ctx.lineTo(cx, cy + 8); ctx.lineTo(cx - 5, cy); ctx.closePath();
-          ctx.stroke();
-        }
-      } else if (elId === "air") {
-        // Air / wind currents rising upward with swirling ribbons
-        var ag = ctx.createLinearGradient(0, liquidTop, 0, viewH);
-        ag.addColorStop(0, "rgba(226, 232, 240, 0.34)");
-        ag.addColorStop(1, "rgba(148, 163, 184, 0.42)");
-        ctx.fillStyle = ag;
-        ctx.beginPath(); ctx.moveTo(0, viewH);
-        for (var xa = 0; xa <= viewW + 24; xa += 24) ctx.lineTo(xa, liquidTop + Math.sin(xa * 0.02 + tSec * 3.4) * 12);
-        ctx.lineTo(viewW, viewH); ctx.closePath(); ctx.fill();
-        ctx.strokeStyle = "rgba(248, 250, 252, 0.65)";
-        ctx.lineWidth = 1.8;
-        for (var ai = 0; ai < 8; ai++) {
-          var ay = viewH - (((tSec * 95 + ai * 68) % Math.max(50, viewH - liquidTop)));
-          ctx.beginPath();
-          for (var ax = 0; ax <= viewW; ax += 28) {
-            var yoff = Math.sin(ax * 0.03 + tSec * 4.5 + ai) * 9;
-            if (ax === 0) ctx.moveTo(ax, ay + yoff); else ctx.lineTo(ax, ay + yoff);
-          }
-          ctx.stroke();
-        }
-      } else {
-        // Water (default) + foam crests & rising droplets
-        var wg = ctx.createLinearGradient(0, liquidTop, 0, viewH);
-        wg.addColorStop(0, state.darkMode ? "rgba(56, 189, 248, 0.42)" : th.wave1);
-        wg.addColorStop(1, state.darkMode ? "rgba(2, 132, 199, 0.62)" : th.wave2);
-        ctx.fillStyle = wg;
-        ctx.beginPath(); ctx.moveTo(0, viewH);
-        for (var x1 = 0; x1 <= viewW + 24; x1 += 24) ctx.lineTo(x1, liquidTop + Math.sin(x1 * 0.021 + tSec * 2.4) * 9);
-        ctx.lineTo(viewW, viewH); ctx.closePath(); ctx.fill();
-        ctx.strokeStyle = state.darkMode ? "rgba(186, 230, 253, 0.72)" : th.crest;
-        ctx.lineWidth = 2.0;
-        ctx.beginPath();
-        for (var x2 = 0; x2 <= viewW + 24; x2 += 24) {
-          var yy = liquidTop + Math.sin(x2 * 0.021 + tSec * 2.4) * 9;
-          if (x2 === 0) ctx.moveTo(x2, yy); else ctx.lineTo(x2, yy);
-        }
-        ctx.stroke();
-      }
-      ctx.restore();
-    }
+  function waveY(x, ampScale) {
+    var s = ampScale || 1;
+    return (
+      Math.sin(x * 0.016 + tSec * 2.1) * 7.5 * s +
+      Math.sin(x * 0.034 - tSec * 3.2 + 1.1) * 3.6 * s +
+      Math.cos(x * 0.062 + tSec * 4.6) * 1.6 * s
+    );
+  }
+
+  ctx.save();
+  var fillGrad = ctx.createLinearGradient(0, liquidTop - 16, 0, viewH);
+  var crestColor = "rgba(224, 242, 254, 0.72)";
+
+  if (elId === "fire" || elId === "lava") {
+    fillGrad.addColorStop(0, "rgba(253, 224, 71, 0.58)");
+    fillGrad.addColorStop(0.35, "rgba(249, 115, 22, 0.56)");
+    fillGrad.addColorStop(1, "rgba(153, 27, 27, 0.72)");
+    crestColor = "rgba(254, 240, 138, 0.82)";
+  } else if (elId === "poison" || elId === "toxic" || elId === "acid") {
+    fillGrad.addColorStop(0, "rgba(163, 230, 53, 0.55)");
+    fillGrad.addColorStop(1, "rgba(20, 83, 45, 0.72)");
+    crestColor = "rgba(217, 249, 157, 0.78)";
+  } else if (elId === "snow" || elId === "cold") {
+    fillGrad.addColorStop(0, "rgba(224, 242, 254, 0.62)");
+    fillGrad.addColorStop(1, "rgba(14, 116, 144, 0.60)");
+    crestColor = "rgba(255, 255, 255, 0.85)";
+  } else {
+    fillGrad.addColorStop(0, state.darkMode ? "rgba(56, 189, 248, 0.44)" : (th.wave1 || "rgba(56, 189, 248, 0.44)"));
+    fillGrad.addColorStop(1, state.darkMode ? "rgba(2, 132, 199, 0.64)" : (th.wave2 || "rgba(2, 132, 199, 0.64)"));
+    crestColor = state.darkMode ? "rgba(186, 230, 253, 0.76)" : (th.crest || "rgba(224, 242, 254, 0.72)");
+  }
+
+  ctx.globalAlpha = 0.55;
+  ctx.fillStyle = fillGrad;
+  ctx.beginPath();
+  ctx.moveTo(0, viewH);
+  for (var x0 = 0; x0 <= viewW + 16; x0 += 16) {
+    ctx.lineTo(x0, liquidTop + 6 + waveY(x0 + 90, 0.85));
+  }
+  ctx.lineTo(viewW, viewH);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = fillGrad;
+  ctx.beginPath();
+  ctx.moveTo(0, viewH);
+  for (var x1 = 0; x1 <= viewW + 16; x1 += 16) {
+    ctx.lineTo(x1, liquidTop + waveY(x1, 1));
+  }
+  ctx.lineTo(viewW, viewH);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.strokeStyle = crestColor;
+  ctx.lineWidth = 2.4;
+  ctx.beginPath();
+  for (var x2 = 0; x2 <= viewW + 16; x2 += 16) {
+    var yy = liquidTop + waveY(x2, 1);
+    if (x2 === 0) ctx.moveTo(x2, yy);
+    else ctx.lineTo(x2, yy);
+  }
+  ctx.stroke();
+  ctx.restore();
+}
+
 
     function drawGalaxyNightSky(ts) {
       if (state.darkStyle === "obsidian") {
@@ -2446,7 +2291,8 @@
 
     setInterval(function () {
       if (state.paused || state.ended || state.defeatAnimActive) return;
-      state.timeLeft = Math.max(0, state.timeLeft - 1); updateHUD();
+      state.timeLeft = Math.max(0, state.timeLeft - 1); updateHUD();        
+        state.lastTimerTickTs = performance.now();
       var hazardPct = state.timeTotal > 0 ? ((state.timeTotal - state.timeLeft) / state.timeTotal) * 100 : 100;
       if (hazardPct >= 60 && !state.warn60) { state.warn60 = true; triggerUrgentPetWarning("Save us please!", true); }
       else if (hazardPct >= 80 && !state.warn80) { state.warn80 = true; triggerUrgentPetWarning("Hurry up!", true); }
