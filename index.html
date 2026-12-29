@@ -1,1 +1,866 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Pawscape: Arrow Rescue</title>
+  <style>
+    :root {
+      --panel: rgba(248, 250, 252, 0.90);
+      --panel-border: rgba(15, 23, 42, 0.14);
+      --ink: #0f172a;
+      --muted: #475569;
+      --accent: #38bdf8;
+      --accent-strong: #007bff;
+      --shadow: 0 6px 18px rgba(15, 23, 42, 0.16);
+    }
+    body.dark {
+      --panel: rgba(15, 23, 42, 0.90);
+      --panel-border: rgba(148, 163, 184, 0.22);
+      --ink: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-strong: #38bdf8;
+      --shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+    }
+    body.dark.obsidian {
+      background: #000000;
+      --panel: rgba(8, 8, 10, 0.94);
+      --panel-border: rgba(255, 255, 255, 0.12);
+    }
+    body.dark.obsidian #game-canvas { background: #000000; }
 
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+      font-family: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #090d20; color: var(--ink);
+    }
+    #app { position: relative; width: 100%; height: 100%; display: flex; flex-direction: column; overflow: hidden; }
+    #game-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; z-index: 1; }
+
+    .hp-heart { display: inline-block; transition: transform 0.2s ease, opacity 0.2s ease; }
+    .hp-blink { animation: heartBlink 0.75s ease-in-out infinite; }
+    .hp-break { animation: heartBreak 0.55s ease-out forwards; }
+    @keyframes heartBlink {
+      0%, 100% { transform: scale(1); opacity: 1; filter: drop-shadow(0 0 6px rgba(248, 113, 113, 0.9)); }
+      50% { transform: scale(0.82); opacity: 0.22; filter: drop-shadow(0 0 0 rgba(248, 113, 113, 0)); }
+    }
+    @keyframes heartBreak {
+      0% { transform: scale(1.25) rotate(0deg); opacity: 1; }
+      25% { transform: scale(1.1) rotate(-18deg) translateX(-3px); }
+      55% { transform: scale(0.95) rotate(18deg) translateY(4px); opacity: 0.7; }
+      100% { transform: scale(0.35) rotate(-28deg) translateY(14px); opacity: 0; }
+    }
+
+    .png-crop { display: inline-flex; align-items: center; justify-content: center; overflow: hidden; flex-shrink: 0; }
+    .png-crop > img { width: 100%; height: 100%; object-fit: cover; object-position: center; transform: scale(1.18); display: block; pointer-events: none; }
+    .hud-crop { width: 30px; height: 30px; border-radius: 999px; }
+    .menu-crop { width: 40px; height: 40px; margin-right: 10px; border-radius: 8px; }
+    .menu-ico { width: 22px; height: 22px; border-radius: 6px; object-fit: cover; margin-right: 6px; vertical-align: middle; }
+    .hud-ico { width: 18px; height: 18px; border-radius: 50%; object-fit: cover; display: block; }
+
+    #hud {
+      position: relative; z-index: 10; width: 100%;
+      padding: max(8px, env(safe-area-inset-top)) 10px 4px; display: flex; flex-direction: column; gap: 6px;
+      pointer-events: none;
+    }
+    .hud-row { display: flex; align-items: center; justify-content: space-between; gap: 5px; width: 100%; }
+    .hud-left, .hud-right { display: flex; align-items: center; gap: 5px; }
+    .pill {
+      pointer-events: auto;
+      display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+      padding: 5px 10px; border-radius: 999px;
+      font-size: 12px; font-weight: 800; line-height: 1;
+      background: var(--panel); color: var(--ink);
+      border: 1px solid var(--panel-border);
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+      white-space: nowrap; flex-shrink: 0;
+    }
+    .btn-pill { cursor: pointer; transition: transform 0.12s ease; }
+    .btn-pill:active { transform: scale(0.92); }
+    #btn-menu {
+      width: 52px; height: 52px; padding: 0; border-radius: 50%;
+      background: transparent; border: none; box-shadow: none; overflow: hidden;
+    }
+    #btn-menu .hud-ico, #btn-menu .hud-crop, #btn-menu img {
+      width: 100%; height: 100%; border-radius: 50%; object-fit: cover; display: block;
+    }
+    #btn-help { width: 40px; height: 40px; padding: 0; font-size: 18px; background: linear-gradient(135deg, #38bdf8, #007bff); color: #fff; border: none; }
+    #btn-hint { height: 40px; padding: 0 12px; background: linear-gradient(135deg, #fde047, #f59e0b); color: #0f172a; border: none; }
+    #btn-hint.locked { opacity: 0.92; outline: 2px solid #f59e0b; }
+
+    .badge { padding: 2px 7px; border-radius: 999px; font-size: 9px; font-weight: 900; letter-spacing: 0.4px; text-transform: uppercase; color: #fff; }
+    .badge-hardcore { background: linear-gradient(135deg, #f59e0b, #ea580c); animation: badgePulseHard 1.2s ease-in-out infinite; }
+    .badge-nightmare { background: linear-gradient(135deg, #dc2626, #7e22ce); animation: badgePulseNight 0.9s ease-in-out infinite; }
+    #hud-timer.urgent { color: #ef4444; animation: urgentBlink 0.7s infinite alternate; }
+
+    #timer-track { width: 100%; height: 7px; border-radius: 999px; background: rgba(15, 23, 42, 0.24); overflow: hidden; border: 1px solid rgba(255, 255, 255, 0.24); pointer-events: none; }
+    #timer-fill { height: 100%; width: 100%; border-radius: 999px; background: linear-gradient(90deg, #10b981, #38bdf8); transition: width 0.25s linear, background-color 0.3s ease; }
+    #timer-fill.warn { background: linear-gradient(90deg, #f59e0b, #fbbf24); }
+    #timer-fill.danger { background: linear-gradient(90deg, #dc2626, #ef4444); animation: urgentBlink 0.6s infinite alternate; }
+
+    #hud-row-2 { gap: 4px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+    #hud-row-2::-webkit-scrollbar { display: none; }
+    #hud-row-2 .pill { padding: 4px 8px; font-size: 11px; }
+
+    @keyframes urgentBlink { from { opacity: 1; } to { opacity: 0.55; } }
+    @keyframes badgePulseHard { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.08); } }
+    @keyframes badgePulseNight { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.1); } }
+    @keyframes cardAmber { 0%, 100% { border-color: #f59e0b; box-shadow: 0 0 8px rgba(245, 158, 11, 0.55); } 50% { border-color: #fde047; box-shadow: 0 0 14px rgba(251, 191, 36, 0.85); } }
+    @keyframes cardCrimson { 0%, 100% { border-color: #dc2626; box-shadow: 0 0 8px rgba(220, 38, 38, 0.65); } 50% { border-color: #f43f5e; box-shadow: 0 0 15px rgba(220, 38, 38, 0.95); } }
+    @keyframes starTwinkle { 0%, 100% { opacity: 0.28; } 50% { opacity: 0.92; } }
+
+    #combo-banner {
+      position: fixed; top: 136px; left: 50%; transform: translateX(-50%) scale(0.78);
+      z-index: 25; pointer-events: none; opacity: 0;
+      padding: 7px 16px 6px; border-radius: 16px;
+      font-size: 14px; font-weight: 900; color: #fff;
+      background: linear-gradient(135deg, #2563eb, #38bdf8);
+      box-shadow: 0 6px 20px rgba(37, 99, 235, 0.40);
+      transition: opacity 0.18s ease, transform 0.2s cubic-bezier(.17,.89,.32,1.49);
+      white-space: nowrap; display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 156px;
+    }
+    #combo-banner.show { opacity: 1; transform: translateX(-50%) scale(1); }
+    #combo-bar-track { width: 100%; height: 4px; border-radius: 999px; background: rgba(255, 255, 255, 0.30); overflow: hidden; }
+    #combo-bar-fill { height: 100%; width: 100%; border-radius: 999px; background: #fde047; }
+
+    #pet-alert-banner {
+      position: fixed; bottom: 58px; left: 50%; transform: translateX(-50%) translateY(16px) scale(0.85);
+      z-index: 26; pointer-events: none; opacity: 0;
+      padding: 8px 15px; border-radius: 18px;
+      background: linear-gradient(135deg, #ef4444, #dc2626); color: #fff; font-size: 13.5px; font-weight: 900;
+      box-shadow: 0 8px 22px rgba(220, 38, 38, 0.50); border: 2px solid rgba(254, 226, 226, 0.85);
+      display: flex; align-items: center; gap: 8px; white-space: nowrap;
+      transition: opacity 0.22s ease, transform 0.24s cubic-bezier(.17,.89,.32,1.49);
+    }
+    #pet-alert-banner.show { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); }
+
+    #bottom-bar {
+      position: fixed; bottom: max(10px, env(safe-area-inset-bottom)); left: 10px; right: 10px; z-index: 10;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px; pointer-events: none;
+    }
+    .bottom-left { display: flex; align-items: center; gap: 6px; min-width: 0; }
+    #theme-pill { font-size: 11px; padding: 6px 10px; max-width: 165px; overflow: hidden; text-overflow: ellipsis; }
+    #zoom-controls { display: flex; align-items: center; gap: 4px; pointer-events: auto; }
+    #zoom-controls .pill { padding: 9px 12px; font-size: 13.5px; min-width: 42px; }
+
+    #menu-backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.52); z-index: 40; opacity: 0; pointer-events: none; transition: opacity 0.2s ease; }
+    #menu-backdrop.open { opacity: 1; pointer-events: auto; }
+    #side-menu {
+      position: fixed; top: 0; left: 0; bottom: 0; width: 276px; max-width: 84vw;
+      background: #f8fafc; color: #0f172a; z-index: 50;
+      transform: translateX(-100%); transition: transform 0.24s ease;
+      display: flex; flex-direction: column; padding: max(18px, env(safe-area-inset-top)) 16px; gap: 10px;
+      box-shadow: 6px 0 24px rgba(15, 23, 42, 0.28); overflow-y: auto;
+    }
+    body.dark #side-menu { background: #0f172a; color: #f8fafc; border-right: 1px solid rgba(148, 163, 184, 0.22); }
+    #side-menu.open { transform: translateX(0); }
+    .menu-title { font-size: 18px; font-weight: 900; display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
+    body.dark .menu-title { color: #38bdf8; }
+    .menu-btn {
+      width: 100%; padding: 16px 18px; border-radius: 16px;
+      border: 1px solid var(--panel-border); background: #e2e8f0; color: #0f172a;
+      font-size: 14px; font-weight: 700; display: flex; align-items: center; justify-content: space-between; cursor: pointer;
+    }
+    body.dark .menu-btn { background: #1e293b; color: #f8fafc; }
+    .menu-btn.danger-btn { color: #dc2626; }
+    body.dark .menu-btn.danger-btn { color: #f87171; }
+    .color-seg { display: flex; gap: 6px; width: 100%; }
+    .color-seg-btn { flex: 1; padding: 8px 6px; border-radius: 10px; border: 1px solid var(--panel-border); background: #cbd5e1; color: #0f172a; font-size: 12px; font-weight: 800; cursor: pointer; text-align: center; }
+    body.dark .color-seg-btn { background: #1e293b; color: #e2e8f0; }
+    .color-seg-btn.active { background: #007bff; color: #ffffff; border-color: #007bff; }
+    body.dark .color-seg-btn.active { background: #38bdf8; color: #0f172a; border-color: #38bdf8; }
+
+    .modal-overlay { position: fixed; inset: 0; z-index: 60; background: rgba(15, 23, 42, 0.68); backdrop-filter: blur(6px); display: none; align-items: center; justify-content: center; padding: 14px; }
+    .modal-overlay.open { display: flex; }
+    .modal-card { position: relative; width: 100%; max-width: 430px; max-height: 88vh; background: #f8fafc; color: #0f172a; border-radius: 22px; padding: 18px; display: flex; flex-direction: column; gap: 12px; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45); overflow-y: auto; }
+    body.dark .modal-card { background: #0f172a; color: #f8fafc; border: 1px solid rgba(148, 163, 184, 0.25); }
+    .modal-card h2 { margin: 0; font-size: 19px; font-weight: 900; text-align: center; position: relative; z-index: 2; }
+    .modal-card p { margin: 0; font-size: 13px; text-align: center; color: var(--muted); position: relative; z-index: 2; }
+    .modal-actions { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; position: relative; z-index: 2; }
+    .primary-btn { padding: 10px 18px; border-radius: 12px; border: none; background: linear-gradient(135deg, #38bdf8, #007bff); color: #fff; font-size: 14px; font-weight: 800; cursor: pointer; }
+    .secondary-btn { padding: 10px 16px; border-radius: 12px; border: 1px solid var(--panel-border); background: #e2e8f0; color: #0f172a; font-size: 14px; font-weight: 700; cursor: pointer; }
+    body.dark .secondary-btn { background: #1e293b; color: #f8fafc; }
+
+    .tut-list { display: flex; flex-direction: column; gap: 8px; }
+    .tut-step { display: flex; align-items: flex-start; gap: 10px; padding: 9px 11px; border-radius: 14px; background: rgba(56, 189, 248, 0.10); border: 1px solid var(--panel-border); }
+    .tut-ico { width: 32px; height: 32px; border-radius: 10px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-size: 17px; background: rgba(56, 189, 248, 0.20); }
+    .tut-txt { font-size: 12.5px; line-height: 1.38; color: var(--ink); }
+    .tut-txt b { display: block; font-size: 13px; margin-bottom: 1px; }
+
+    #modal-levels .modal-card { background: linear-gradient(168deg, #1e293b 0%, #334155 48%, #1e3a5f 100%); color: #f8fafc; border: 1px solid rgba(148, 163, 184, 0.35); overflow: hidden; }
+    #levels-bg-svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; opacity: 0.90; }
+    #modal-levels h2 { color: #ffffff; text-shadow: 0 2px 10px rgba(0, 0, 0, 0.45); }
+    #chunk-tabs { position: relative; z-index: 2; display: flex; gap: 5px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; }
+    #chunk-tabs::-webkit-scrollbar { display: none; }
+    .chunk-tab { padding: 5px 10px; border-radius: 999px; font-size: 11px; font-weight: 800; border: 1px solid rgba(255, 255, 255, 0.28); background: rgba(15, 23, 42, 0.55); color: #f8fafc; cursor: pointer; white-space: nowrap; flex-shrink: 0; }
+    .chunk-tab.active { background: #38bdf8; color: #0f172a; border-color: #38bdf8; }
+    #level-grid { position: relative; z-index: 2; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; overflow-y: auto; padding: 4px 2px; max-height: 56vh; }
+    .lvl-tile { position: relative; height: 86px; border-radius: 14px; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; color: #fff; font-weight: 900; border: 2px solid rgba(255, 255, 255, 0.30); box-shadow: 0 4px 12px rgba(0, 0, 0, 0.28); transition: transform 0.12s ease; }
+    .lvl-tile:active { transform: scale(0.94); }
+    .lvl-tile.hardcore-card { border-width: 2.5px; animation: cardAmber 1.4s ease-in-out infinite; }
+    .lvl-tile.nightmare-card { border-width: 2.5px; animation: cardCrimson 1.0s ease-in-out infinite; }
+    .lvl-tile.current { outline: 2.5px solid #fde047; outline-offset: -2px; }
+    .lvl-tile svg.tile-bg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; z-index: 0; }
+    .lvl-tile .tile-content { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; text-shadow: 0 2px 6px rgba(0, 0, 0, 0.80); }
+    .lvl-tile .tile-icon { font-size: 18px; line-height: 1; }
+    .lvl-tile .tile-num { font-size: 14px; line-height: 1.05; }
+    .lvl-tile .tile-tag { font-size: 8.5px; font-weight: 800; padding: 2px 6px; border-radius: 999px; background: rgba(15, 23, 42, 0.72); max-width: 96%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .lvl-tile .tile-tag.hardcore { background: linear-gradient(135deg, #f59e0b, #ea580c); }
+    .lvl-tile .tile-tag.nightmare { background: linear-gradient(135deg, #dc2626, #7e22ce); }
+
+    #home-screen {
+      position: fixed; inset: 0; z-index: 70;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: 24px 18px;
+      background: radial-gradient(circle at 25% 18%, rgba(56, 189, 248, 0.24), transparent 46%),
+                  radial-gradient(circle at 80% 24%, rgba(168, 85, 247, 0.22), transparent 48%),
+                  linear-gradient(165deg, #050714 0%, #0d102b 52%, #141b3d 100%);
+      color: #f8fafc; text-align: center; transition: opacity 0.32s ease, transform 0.32s ease;
+    }
+    #home-screen.hidden { opacity: 0; pointer-events: none; transform: scale(1.04); }
+    .home-pets-row { display: flex; gap: 10px; font-size: 30px; }
+    .home-pets-row span { display: inline-flex; align-items: center; justify-content: center; width: 48px; height: 48px; border-radius: 16px; background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.16); animation: homePetBounce 2.2s ease-in-out infinite; }
+    .home-pets-row span:nth-child(2) { animation-delay: 0.18s; }
+    .home-pets-row span:nth-child(3) { animation-delay: 0.36s; }
+    .home-pets-row span:nth-child(4) { animation-delay: 0.54s; }
+    .home-pets-row span:nth-child(5) { animation-delay: 0.72s; }
+    .home-pets-row span:nth-child(6) { animation-delay: 0.90s; }
+    @keyframes homePetBounce { 0%, 100% { transform: translateY(0) scale(1); } 50% { transform: translateY(-9px) scale(1.08); } }
+    .home-title { margin: 0; font-size: 30px; font-weight: 950; letter-spacing: 0.3px; text-shadow: 0 6px 24px rgba(56, 189, 248, 0.35); }
+    .home-sub { margin: 0; font-size: 13.5px; color: #cbd5e1; max-width: 320px; line-height: 1.45; }
+    .home-actions { display: flex; flex-direction: column; gap: 10px; width: 100%; max-width: 280px; }
+    #btn-home-play {
+      background: transparent; border: none; box-shadow: none; outline: none; padding: 0;
+      width: auto; max-width: 260px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+    }
+    #btn-home-play img { width: 240px; max-width: 100%; height: auto; max-height: 100px; object-fit: contain; display: block; }
+    .home-sec-row { display: flex; gap: 8px; }
+    .home-sec-btn { flex: 1; padding: 10px 12px; border-radius: 13px; cursor: pointer; font-size: 12.5px; font-weight: 800; color: #f8fafc; background: rgba(15, 23, 42, 0.75); border: 1px solid rgba(148, 163, 184, 0.3); }
+    .pet-slot { opacity: 0.52; transition: opacity 0.2s ease, transform 0.2s ease; white-space: nowrap; }
+    .pet-slot.rescued { opacity: 1; color: #16a34a; transform: scale(1.04); }
+    body.dark .pet-slot.rescued { color: #4ade80; }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <canvas id="game-canvas"></canvas>
+
+    <section id="home-screen" aria-label="Home Screen">
+      <div class="home-pets-row">
+        <span>🐶</span><span>🐱</span><span>🧸</span><span>🐦</span><span>🐰</span><span>🦊</span>
+      </div>
+      <h1 class="home-title">Pawscape: Arrow Rescue</h1>
+      <p class="home-sub">1-min wave reset • 3-5 hearts • 70+ arrow silhouettes</p>
+      <div class="home-actions">
+        <button id="btn-home-play" type="button" aria-label="Play Now">
+          <img src="assets/home.png" alt="Play Now" onerror="this.style.display='none';this.parentElement.textContent='▶ Play Now';" />
+        </button>
+        <div class="home-sec-row">
+          <button id="btn-home-levels" class="home-sec-btn" type="button">🗺️ Levels</button>
+          <button id="btn-home-dark" class="home-sec-btn" type="button">⚫ 100% Dark</button>
+        </div>
+      </div>
+    </section>
+
+    <header id="hud">
+      <div class="hud-row">
+        <div class="hud-left">
+          <button id="btn-menu" class="pill btn-pill" aria-label="Menu">
+            <img class="hud-ico" src="assets/menu.png" alt="Menu" onerror="this.replaceWith('☰')" />
+          </button>
+          <button id="btn-help" class="pill btn-pill" aria-label="How to Play">?</button>
+        </div>
+        <div id="hud-level" class="pill btn-pill">Lv 1</div>
+        <div class="hud-right">
+          <div id="hud-timer" class="pill">⏱ 02:00</div>
+          <button id="btn-hint" class="pill btn-pill">💡 <span id="hint-count">3</span></button>
+        </div>
+      </div>
+      <div id="timer-track"><div id="timer-fill"></div></div>
+      <div id="hud-row-2" class="hud-row">
+        <div id="hud-hearts" class="pill">❤️❤️❤️</div>
+        <div id="hud-pct" class="pill">0%</div>
+        <div id="hud-element" class="pill">🫧 Oxygen</div>
+        <div id="hud-arrows" class="pill">0/0</div>
+      </div>
+      <div id="hud-pets-strip" class="hud-row" aria-label="Trapped Pets">
+        <div id="hud-pets-line" class="pill" style="width:100%;justify-content:space-evenly;gap:8px;padding:5px 10px;font-size:16px;">
+          <span class="pet-slot" data-pet="dog">🐶</span>
+          <span class="pet-slot" data-pet="cat">🐱</span>
+          <span class="pet-slot" data-pet="teddy">🧸</span>
+          <span class="pet-slot" data-pet="bird">🐦</span>
+          <span class="pet-slot" data-pet="bunny">🐰</span>
+          <span class="pet-slot" data-pet="fox">🦊</span>
+        </div>
+      </div>
+    </header>
+
+    <div id="combo-banner">
+      <span id="combo-text">2x DOUBLE!</span>
+      <div id="combo-bar-track"><div id="combo-bar-fill"></div></div>
+    </div>
+
+    <div id="pet-alert-banner">
+      <span>🐾</span>
+      <span id="pet-alert-text">Save us please!</span>
+    </div>
+
+    <div id="bottom-bar">
+      <div class="bottom-left">
+        <div id="theme-pill" class="pill">🍃 Leaf</div>
+        <div id="hud-rescued" class="pill">🐾 0/6</div>
+      </div>
+      <div id="zoom-controls">
+        <button id="btn-zoom-out" class="pill btn-pill">−</button>
+        <button id="btn-zoom-reset" class="pill btn-pill">FIT</button>
+        <button id="btn-zoom-in" class="pill btn-pill">+</button>
+      </div>
+    </div>
+
+    <div id="menu-backdrop"></div>
+    <nav id="side-menu">
+      <div class="menu-title">
+        <span>🐾 Pawscape</span>
+        <button id="btn-menu-close" class="pill btn-pill">✕</button>
+      </div>
+      <button id="menu-help" class="menu-btn"><span>❓ How to Play</span><span>›</span></button>
+      <button id="menu-home" class="menu-btn"><span>🏠 Home Screen</span><span>›</span></button>
+      <button id="menu-levels" class="menu-btn"><span>🗺️ Levels (1–1000)</span><span>›</span></button>
+      <button id="menu-restart" class="menu-btn"><span><img class="menu-ico" src="assets/restart.png" alt="" onerror="this.remove()" />Restart Level</span><span>↻</span></button>
+      <button id="menu-zoom-reset" class="menu-btn"><span>🔍 Reset Zoom (FIT)</span><span>1.0x</span></button>
+      <button id="menu-theme" class="menu-btn" type="button"><span><span class="png-crop menu-crop"><img src="assets/night.png" alt="Dark Mode" onerror="this.parentElement.remove()" /></span>Dark Mode</span><span id="menu-theme-val">GALAXY</span></button>
+      <div style="display:flex;flex-direction:column;gap:6px;padding:8px 10px;border-radius:12px;background:rgba(56,189,248,0.08);border:1px solid var(--panel-border);">
+        <span style="font-size:12px;font-weight:800;">🌑 Background Mode</span>
+        <div class="color-seg">
+          <button id="dark-galaxy" class="color-seg-btn active" type="button">Galaxy</button>
+          <button id="dark-obsidian" class="color-seg-btn" type="button">100% Dark</button>
+          <button id="bg-scenic" class="color-seg-btn" type="button">Scenic</button>
+        </div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:6px;padding:8px 10px;border-radius:12px;background:rgba(56,189,248,0.08);border:1px solid var(--panel-border);">
+        <span style="font-size:12px;font-weight:800;">🎨 Arrow Color</span>
+        <div class="color-seg">
+          <button id="color-auto" class="color-seg-btn active" type="button">Auto</button>
+          <button id="color-white" class="color-seg-btn" type="button">White</button>
+          <button id="color-black" class="color-seg-btn" type="button">Black</button>
+        </div>
+      </div>
+      <button id="menu-music" class="menu-btn"><span><img class="menu-ico" src="assets/music.png" alt="" onerror="this.remove()" />Ambient Music</span><span id="menu-music-val">ON</span></button>
+      <button id="menu-sfx" class="menu-btn"><span><img class="menu-ico" src="assets/volume.png" alt="" onerror="this.remove()" />SFX Sound</span><span id="menu-sfx-val">ON</span></button>
+      <button id="menu-reset" class="menu-btn danger-btn"><span>🗑️ Reset Progress</span><span>↺</span></button>
+    </nav>
+
+    <div id="modal-tutorial" class="modal-overlay">
+      <div class="modal-card">
+        <h2>🐾 How to Play Pawscape</h2>
+        <p>Rescue all 6 trapped pets before the rising hazard hits 100%!</p>
+        <div class="tut-list">
+          <div class="tut-step"><div class="tut-ico">👆</div><div class="tut-txt"><b>1. Tap a Free Arrow</b>Slide it out smoothly like a snake along its 90° bends.</div></div>
+          <div class="tut-step"><div class="tut-ico">🔵</div><div class="tut-txt"><b>2. Press &amp; Hold for Path Preview</b>Hold any arrow to lock a blue guide line showing where it goes.</div></div>
+          <div class="tut-step"><div class="tut-ico">❤️</div><div class="tut-txt"><b>3. Avoid Collisions</b>Hitting another arrow bounces back, breaks your combo, and costs 1 Heart.</div></div>
+          <div class="tut-step"><div class="tut-ico">🐶</div><div class="tut-txt"><b>4. Rescue the Pets</b>Uncover all 6 trapped animals with a clear exit!</div></div>
+          <div class="tut-step"><div class="tut-ico">💡</div><div class="tut-txt"><b>5. Use Hints Anytime</b>Tap 💡 to highlight a free arrow.</div></div>
+        </div>
+        <div class="modal-actions"><button id="btn-tut-close" class="primary-btn">Got it, Let's Play!</button></div>
+      </div>
+    </div>
+
+    <div id="modal-levels" class="modal-overlay">
+      <div class="modal-card">
+        <svg id="levels-bg-svg" viewBox="0 0 430 620" preserveAspectRatio="none">
+          <defs>
+            <radialGradient id="aurora1" cx="22%" cy="14%" r="48%"><stop offset="0%" stop-color="#38bdf8" stop-opacity="0.30"/><stop offset="100%" stop-color="#38bdf8" stop-opacity="0"/></radialGradient>
+            <radialGradient id="aurora2" cx="82%" cy="22%" r="46%"><stop offset="0%" stop-color="#a78bfa" stop-opacity="0.28"/><stop offset="100%" stop-color="#a78bfa" stop-opacity="0"/></radialGradient>
+          </defs>
+          <rect width="430" height="620" fill="url(#aurora1)"/><rect width="430" height="620" fill="url(#aurora2)"/>
+          <circle cx="44" cy="36" r="1.4" fill="#fff" style="animation:starTwinkle 2.4s infinite"/>
+          <circle cx="204" cy="48" r="1.5" fill="#fff" style="animation:starTwinkle 2.8s infinite 1.1s"/>
+          <circle cx="378" cy="52" r="1.6" fill="#fff" style="animation:starTwinkle 3.4s infinite 0.8s"/>
+        </svg>
+        <h2>🗺️ Select Level (1–1000)</h2>
+        <div id="chunk-tabs"></div>
+        <div id="level-grid"></div>
+        <div class="modal-actions"><button id="btn-levels-close" class="secondary-btn">Close</button></div>
+      </div>
+    </div>
+
+    <div id="modal-win" class="modal-overlay">
+      <div class="modal-card">
+        <h2>🎉 Level Cleared!</h2>
+        <p id="win-stats">100% Complete • 6/6 Pets Reunited!</p>
+        <div class="modal-actions">
+          <button id="btn-win-replay" class="secondary-btn">Replay</button>
+          <button id="btn-win-levels" class="secondary-btn">Levels</button>
+          <button id="btn-win-next" class="primary-btn">Next Level ›</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="modal-over" class="modal-overlay">
+      <div class="modal-card">
+        <h2>💔 Game Over</h2>
+        <p>You ran out of hearts! Try again.</p>
+        <div class="modal-actions">
+          <button id="btn-over-levels" class="secondary-btn">Levels</button>
+          <button id="btn-over-retry" class="primary-btn">Retry Level</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="modal-timeout" class="modal-overlay">
+      <div class="modal-card">
+        <h2>💀 Hazard Reached 100%!</h2>
+        <p>Oh no! Hazard reached 100% — the pets couldn't be saved!</p>
+        <div class="modal-actions">
+          <button id="btn-timeout-levels" class="secondary-btn">Levels</button>
+          <button id="btn-timeout-retry" class="primary-btn">Retry Level</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+  (function () {
+    "use strict";
+    var TOTAL_LEVELS = 1000, CHUNK_SIZE = 50, PET_COUNT = 6;
+    var PET_TYPES = ["dog", "cat", "teddy", "bird", "bunny", "fox"];
+    var DIRS = [{ dx: 0, dy: -1 }, { dx: 1, dy: 0 }, { dx: 0, dy: 1 }, { dx: -1, dy: 0 }];
+    var LIGHT_ARROW_COLOR = "#ffffff", BLACK_ARROW_COLOR = "#0f172a", PREVIEW_BLUE = "#38bdf8";
+    var DARK_ARROW_PALETTE = ["#38bdf8", "#fb7185", "#34d399", "#fbbf24", "#c084fc", "#a3e635", "#f472b6", "#2dd4bf", "#fb923c"];
+
+    var SCENIC_THEMES = [
+      { name: "Soft Morning Mist", icon: "🌫️", sky1: "#475e78", sky2: "#7b93ad", hill1: "#364b63", wave1: "rgba(56,189,248,0.22)", wave2: "rgba(125,211,252,0.14)", crest: "rgba(224,242,254,0.48)" },
+      { name: "Twilight Forest", icon: "🌲", sky1: "#2c3e45", sky2: "#526d75", hill1: "#213138", wave1: "rgba(56,189,248,0.20)", wave2: "rgba(125,211,252,0.12)", crest: "rgba(224,242,254,0.44)" },
+      { name: "Calm Ocean Breeze", icon: "🌊", sky1: "#2b526e", sky2: "#5c87a3", hill1: "#1f3f57", wave1: "rgba(56,189,248,0.24)", wave2: "rgba(125,211,252,0.14)", crest: "rgba(224,242,254,0.50)" },
+      { name: "Muted Berry Dusk", icon: "🌅", sky1: "#4a2c40", sky2: "#7c526b", hill1: "#381f30", wave1: "rgba(56,189,248,0.20)", wave2: "rgba(125,211,252,0.12)", crest: "rgba(224,242,254,0.42)" },
+      { name: "Emerald Valley", icon: "🌿", sky1: "#1e453e", sky2: "#427368", hill1: "#163530", wave1: "rgba(56,189,248,0.22)", wave2: "rgba(125,211,252,0.13)", crest: "rgba(224,242,254,0.46)" }
+    ];
+    var SHAPES = [
+      { id: "leaf", name: "Leaf", icon: "🍃" }, { id: "home", name: "2-Floor Home", icon: "🏠" },
+      { id: "frog", name: "Frog", icon: "🐸" }, { id: "butterfly", name: "Butterfly", icon: "🦋" },
+      { id: "dragon", name: "Dragon", icon: "🐉" }, { id: "owl", name: "Owl", icon: "🦉" },
+      { id: "turtle", name: "Turtle", icon: "🐢" }, { id: "cat", name: "Cat", icon: "🐱" },
+      { id: "dog", name: "Dog", icon: "🐶" }, { id: "star", name: "Star", icon: "⭐" }
+    ];
+    var ELEMENTS = [
+      { id: "bubbles", name: "Oxygen", icon: "🫧" }, { id: "snow", name: "Snow", icon: "❄️" },
+      { id: "fire", name: "Fire", icon: "🔥" }, { id: "poison", name: "Poison", icon: "☠️" },
+      { id: "water", name: "Water", icon: "💧" }, { id: "lightning", name: "Lightning", icon: "⚡" }
+    ];
+    var COMBO_TIERS = [
+      null, null,
+      { label: "DOUBLE!", emojis: ["👏"] }, { label: "TRIPLE!", emojis: ["🥳", "👏"] },
+      { label: "GOOD!", emojis: ["👏"] }, { label: "GREAT!", emojis: ["🥳", "👏"] },
+      { label: "AWESOME!", emojis: ["🔥", "👏"] }, { label: "AMAZING!", emojis: ["🤩", "🥳"] },
+      { label: "UNSTOPPABLE!", emojis: ["🔥", "🥳"] }, { label: "UNBELIEVABLE!", emojis: ["🤯", "🥳"] }
+    ];
+
+    var state = {
+      level: 1, isHardcore: false, isNightmare: false, cols: 16, rows: 18, mask: null, arrows: [],
+      totalArrows: 0, clearedCount: 0, maxHearts: 3, hearts: 3, _prevHearts: 3,
+      _penalizedPairs: {}, _lastHeartLossAt: 0,
+      hints: 3, activeHintArrowId: null, nudgeArrowId: null, nudgeT: 0,
+      warn60: false, warn80: false, warn87: false, warn93: false,
+      timeTotal: 60, timeLeft: 60, smoothHazardRatio: 0, lastTimerTickTs: 0,
+      waveMoves: 0, waveGoal: 10, paused: false, ended: false,
+      defeatAnimActive: false, defeatAnimT: 0, reunionActive: false, reunionT: 0,
+      combo: 0, comboTimeLeft: 0, darkMode: true, darkStyle: "galaxy", arrowColorMode: "auto",
+      previewArrowId: null, musicOn: true, sfxOn: true,
+      theme: SCENIC_THEMES[0], shape: SHAPES[0], element: ELEMENTS[0],
+      zoom: 1.0, panX: 0, panY: 0, pets: [], feathers: [], impacts: [], confetti: [],
+      floatingEmojis: [], fxParticles: [], stars: [], shakeT: 0, chunkIdx: 0,
+      tapLock: false, activePointerId: null, completed: new Set()
+    };
+
+    try {
+      var savedDark = localStorage.getItem("pawscape_dark");
+      state.darkMode = savedDark === null ? true : savedDark === "1";
+      var savedDarkStyle = localStorage.getItem("pawscape_dark_style");
+      if (savedDarkStyle === "galaxy" || savedDarkStyle === "obsidian") state.darkStyle = savedDarkStyle;
+      var savedColorMode = localStorage.getItem("pawscape_arrow_color");
+      if (savedColorMode === "auto" || savedColorMode === "white" || savedColorMode === "black") state.arrowColorMode = savedColorMode;
+      var savedDone = JSON.parse(localStorage.getItem("pawscape_done") || "[]");
+      if (Array.isArray(savedDone)) state.completed = new Set(savedDone);
+    } catch (e) {}
+
+    var canvas = document.getElementById("game-canvas"), ctx = canvas.getContext("2d");
+    var elLevel = document.getElementById("hud-level"), elTimer = document.getElementById("hud-timer");
+    var elTimerFill = document.getElementById("timer-fill"), elHintCount = document.getElementById("hint-count");
+    var btnHint = document.getElementById("btn-hint"), elHearts = document.getElementById("hud-hearts");
+    var elPct = document.getElementById("hud-pct"), elElement = document.getElementById("hud-element");
+    var elRescued = document.getElementById("hud-rescued"), elArrows = document.getElementById("hud-arrows");
+    var elThemePill = document.getElementById("theme-pill"), btnZoomReset = document.getElementById("btn-zoom-reset");
+    var elComboBanner = document.getElementById("combo-banner"), elComboText = document.getElementById("combo-text");
+    var elComboBarFill = document.getElementById("combo-bar-fill"), elPetAlertBanner = document.getElementById("pet-alert-banner");
+    var elPetAlertText = document.getElementById("pet-alert-text"), elSideMenu = document.getElementById("side-menu");
+    var elMenuBackdrop = document.getElementById("menu-backdrop"), elMenuThemeVal = document.getElementById("menu-theme-val");
+    var elMenuMusicVal = document.getElementById("menu-music-val"), elMenuSfxVal = document.getElementById("menu-sfx-val");
+    var viewW = window.innerWidth || 360, viewH = window.innerHeight || 640;
+
+    function roundedRectPath(c, x, y, w, h, r) {
+      var rad = Math.min(r, w * 0.5, h * 0.5);
+      c.beginPath(); c.moveTo(x + rad, y); c.lineTo(x + w - rad, y); c.quadraticCurveTo(x + w, y, x + w, y + rad);
+      c.lineTo(x + w, y + h - rad); c.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+      c.lineTo(x + rad, y + h); c.quadraticCurveTo(x, y + h, x, y + h - rad);
+      c.lineTo(x, y + rad); c.quadraticCurveTo(x, y, x + rad, y); c.closePath();
+    }
+    function mulberry32(a) {
+      return function () {
+        var t = (a += 0x6D2B79F5);
+        t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    }
+
+    var audioCtx = null, bgmTimer = null, bgmStep = 0;
+    function unlockAudio() {
+      try {
+        if (!audioCtx) { var AC = window.AudioContext || window.webkitAudioContext; if (AC) audioCtx = new AC(); }
+        if (audioCtx && audioCtx.state === "suspended") audioCtx.resume().catch(function () {});
+        if (!bgmTimer) {
+          var notes = [261.63, 329.63, 392.00, 493.88, 392.00, 329.63, 293.66, 349.23];
+          bgmTimer = setInterval(function () {
+            if (!state.musicOn || state.paused || state.ended || !audioCtx || audioCtx.state !== "running") return;
+            playTone(notes[bgmStep % notes.length], 0.35, "sine", 0.018, null, true); bgmStep++;
+          }, 680);
+        }
+      } catch (e) {}
+    }
+    function playTone(freq, dur, type, vol, slideTo, isMusic) {
+      if (isMusic ? !state.musicOn : !state.sfxOn) return;
+      try {
+        if (!audioCtx || audioCtx.state !== "running") return;
+        var now = audioCtx.currentTime, osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+        osc.type = type || "sine"; osc.frequency.setValueAtTime(freq, now);
+        if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, now + dur);
+        gain.gain.setValueAtTime(vol || 0.06, now); gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+        osc.connect(gain); gain.connect(audioCtx.destination); osc.start(now); osc.stop(now + dur + 0.02);
+      } catch (e) {}
+    }
+    function playCollisionErrorSFX() {
+      playTone(115, 0.08, "triangle", 0.07, 65, false);
+      setTimeout(function () { playTone(170, 0.16, "sawtooth", 0.08, 115, false); }, 20);
+    }
+
+    function getLevelMeta(lv) {
+      var isNightmare = lv > 3 && lv % 10 === 0, isHardcore = lv > 3 && !isNightmare && lv % 5 === 0;
+      var targetArrows = lv <= 10 ? 16 + lv * 2 : (lv <= 30 ? 36 + Math.round((lv - 10) * 1.4) : Math.min(360, 64 + Math.round((lv - 30) * 1.0)));
+      var cols = Math.min(68, Math.round(20 + Math.sqrt(targetArrows) * 2.1));
+      var rows = Math.min(76, Math.round(22 + Math.sqrt(targetArrows) * 2.3));
+      return { isHardcore: isHardcore, isNightmare: isNightmare, targetArrows: targetArrows, cols: cols, rows: rows, easy: lv <= 3 };
+    }
+
+    function buildSilhouetteMask(shapeId, w, h, minCellsNeeded) {
+      var mask = new Uint8Array(w * h), count = 0;
+      for (var y = 0; y < h; y++) {
+        var ny = (y / (h - 1)) * 2 - 1;
+        for (var x = 0; x < w; x++) {
+          var nx = (x / (w - 1)) * 2 - 1, ax = Math.abs(nx), inside = false;
+          if (shapeId === "home") inside = (ny > -0.94 && ny <= -0.44 && ax < (ny + 0.96) * 1.95) || (ny > -0.44 && ny < 0.92 && ax < 0.90);
+          else if (shapeId === "star") inside = Math.hypot(nx, ny) < 0.66 + 0.34 * Math.cos(Math.atan2(ny, nx) * 5 + Math.PI / 2);
+          else inside = (nx * nx) / 0.78 + (ny * ny) / 0.78 < 1.0;
+          if (inside) { mask[y * w + x] = 1; count++; }
+        }
+      }
+      if (count < minCellsNeeded) mask.fill(1);
+      return mask;
+    }
+
+    function generateLevel(lv) {
+      var meta = getLevelMeta(lv), shape = SHAPES[(lv - 1) % SHAPES.length], rng = mulberry32(lv * 9973 + 1337);
+      var w = meta.cols, h = meta.rows, mask = buildSilhouetteMask(shape.id, w, h, meta.targetArrows * 5);
+      var occ = new Int16Array(w * h); occ.fill(-1);
+      var arrows = [], idCounter = 1;
+      var pool = [];
+      for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) if (mask[y * w + x]) pool.push({ x: x, y: y });
+      for (var i = 0; i < pool.length && arrows.length < meta.targetArrows; i++) {
+        var head = pool[i];
+        if (occ[head.y * w + head.x] !== -1) continue;
+        var dir = DIRS[Math.floor(rng() * 4)];
+        var cells = [{ x: head.x, y: head.y }];
+        occ[head.y * w + head.x] = idCounter;
+        var cx = head.x - dir.dx, cy = head.y - dir.dy;
+        for (var s = 1; s < 5 + Math.floor(rng() * 6); s++) {
+          if (cx < 0 || cx >= w || cy < 0 || cy >= h || !mask[cy * w + cx] || occ[cy * w + cx] !== -1) break;
+          cells.push({ x: cx, y: cy }); occ[cy * w + cx] = idCounter; cx -= dir.dx; cy -= dir.dy;
+        }
+        cells.reverse();
+        var poly = cells.map(function (c) { return { x: c.x, y: c.y }; });
+        var hCell = cells[cells.length - 1];
+        poly.push({ x: hCell.x + dir.dx * (Math.max(w, h) + 10), y: hCell.y + dir.dy * (Math.max(w, h) + 10) });
+        var cumLen = [0], totalBodyLen = 0;
+        for (var j = 1; j < poly.length; j++) {
+          var seg = Math.hypot(poly[j].x - poly[j - 1].x, poly[j].y - poly[j - 1].y);
+          cumLen.push(cumLen[j - 1] + seg);
+          if (j < cells.length) totalBodyLen += seg;
+        }
+        arrows.push({
+          id: idCounter++, cells: cells, dx: dir.dx, dy: dir.dy, state: "idle",
+          colorIdx: arrows.length % DARK_ARROW_PALETTE.length, poly: poly, cumLen: cumLen, totalBodyLen: totalBodyLen,
+          travelDist: 0, exitDist: totalBodyLen + 20, collidePhase: 0, collideT: 0,
+          approachDur: 0.16, recoilDur: 0.20, hitDist: 0, blockerRef: null, impactGx: 0, impactGy: 0, flashT: 0
+        });
+      }
+      return { meta: meta, shape: shape, w: w, h: h, mask: mask, arrows: arrows };
+    }
+
+    function findBlockerInfo(target) {
+      var head = target.cells[target.cells.length - 1], cx = head.x + target.dx, cy = head.y + target.dy, distCells = 1;
+      while (cx >= 0 && cx < state.cols && cy >= 0 && cy < state.rows) {
+        for (var i = 0; i < state.arrows.length; i++) {
+          var other = state.arrows[i];
+          if (other.id === target.id || other.state !== "idle") continue;
+          for (var p = 0; p < other.cells.length; p++) {
+            if (other.cells[p].x === cx && other.cells[p].y === cy) return { blocker: other, distCells: distCells, hitGx: cx, hitGy: cy };
+          }
+        }
+        cx += target.dx; cy += target.dy; distCells++;
+      }
+      return null;
+    }
+
+    function hasActiveCollisionOrEscape() {
+      for (var i = 0; i < state.arrows.length; i++) {
+        if (state.arrows[i].state === "colliding") return true;
+      }
+      return false;
+    }
+
+    function handleBoardTap(clientX, clientY) {
+      if (state.paused || state.ended || state.defeatAnimActive || state.tapLock || hasActiveCollisionOrEscape()) return;
+      state.tapLock = true; setTimeout(function () { state.tapLock = false; }, 80);
+      unlockAudio();
+      var rect = canvas.getBoundingClientRect(), px = clientX - rect.left, py = clientY - rect.top;
+      var m = getBoardMetrics(), gx = Math.floor((px - m.ox) / m.cell), gy = Math.floor((py - m.oy) / m.cell);
+      var hit = null;
+      for (var ei = 0; ei < state.arrows.length; ei++) {
+        var ea = state.arrows[ei]; if (ea.state !== "idle") continue;
+        for (var ec = 0; ec < ea.cells.length; ec++) if (ea.cells[ec].x === gx && ea.cells[ec].y === gy) { hit = ea; break; }
+        if (hit) break;
+      }
+      if (!hit) { state.previewArrowId = null; return; }
+      state.previewArrowId = null;
+      var blockInfo = findBlockerInfo(hit);
+      if (!blockInfo) {
+        hit.exitDist = hit.totalBodyLen + Math.max(state.cols, state.rows) + 4;
+        hit.travelDist = 0; hit.state = "escaping";
+        if (state.activeHintArrowId === hit.id) state.activeHintArrowId = null;
+        state.waveMoves = (state.waveMoves + 1) % state.waveGoal;
+        state.combo = state.comboTimeLeft > 0 ? state.combo + 1 : 1; state.comboTimeLeft = 3.0;
+        playTone(520 + Math.min(480, state.combo * 45), 0.08, "triangle", 0.06, null, false);
+        updateHUD();
+      } else {
+        hit.state = "colliding"; hit.collidePhase = 0; hit.collideT = 0;
+        hit.hitDist = Math.max(0.25, blockInfo.distCells - 0.85);
+        hit.blockerRef = blockInfo.blocker; hit.impactGx = blockInfo.hitGx; hit.impactGy = blockInfo.hitGy;
+      }
+    }
+
+    function triggerCollisionImpact(arrow) {
+      var now = performance.now();
+      var blockerId = arrow.blockerRef ? arrow.blockerRef.id : 0;
+      var pairKey = Math.min(arrow.id, blockerId) + "-" + Math.max(arrow.id, blockerId);
+      if (now - state._lastHeartLossAt < 650 || state._penalizedPairs[pairKey]) return;
+      state._lastHeartLossAt = now;
+      state._penalizedPairs[pairKey] = now;
+      setTimeout(function () { delete state._penalizedPairs[pairKey]; }, 900);
+
+      try { if (navigator.vibrate) navigator.vibrate([70, 35, 70]); } catch (e) {}
+      playCollisionErrorSFX();
+      arrow.flashT = 0.55; if (arrow.blockerRef) arrow.blockerRef.flashT = 0.55;
+      state.shakeT = 1.0; state.combo = 0; state.comboTimeLeft = 0; elComboBanner.classList.remove("show");
+      state.hearts = Math.max(0, state.hearts - 1); updateHUD();
+      if (state.hearts <= 0 && !state.ended) {
+        state.ended = true;
+        setTimeout(function () { document.getElementById("modal-over").classList.add("open"); }, 320);
+      }
+    }
+
+    function getBoardMetrics() {
+      var padTop = 128, padBot = 58, availW = Math.max(120, viewW - 20), availH = Math.max(120, viewH - padTop - padBot);
+      var cell = Math.min(availW / state.cols, availH / state.rows) * state.zoom;
+      return { cell: cell, ox: (viewW - cell * state.cols) * 0.5 + state.panX, oy: padTop + (availH - cell * state.rows) * 0.5 + state.panY, bw: cell * state.cols, bh: cell * state.rows };
+    }
+
+    function updateHUD() {
+      var badge = state.isNightmare ? ' <span class="badge badge-nightmare">💀 NIGHTMARE</span>' : (state.isHardcore ? ' <span class="badge badge-hardcore">🔥 HARDCORE</span>' : "");
+      elLevel.innerHTML = "Lv " + state.level + badge;
+      var sec = Math.max(0, Math.ceil(state.timeLeft));
+      elTimer.textContent = "⏱ " + String(Math.floor(sec / 60)).padStart(2, "0") + ":" + String(sec % 60).padStart(2, "0") + " • " + state.waveMoves + "/" + state.waveGoal;
+      var ratio = state.timeTotal > 0 ? Math.max(0, state.timeLeft / state.timeTotal) : 0;
+      elTimerFill.style.width = (ratio * 100).toFixed(1) + "%";
+      elHintCount.textContent = state.hints;
+      var maxH = Math.min(5, Math.max(1, state.maxHearts)), hHtml = "";
+      for (var i = 1; i <= maxH; i++) {
+        var icon = i <= state.hearts ? (i === 1 ? "❤️" : (i === 2 ? "💛" : "💚")) : "🖤";
+        var cls = "hp-heart" + (i <= state.hearts && state.hearts === 1 ? " hp-blink" : "") + (i > state.hearts && i <= state._prevHearts ? " hp-break" : "");
+        hHtml += '<span class="' + cls + '">' + icon + '</span>';
+      }
+      state._prevHearts = state.hearts; elHearts.innerHTML = hHtml;
+      elPct.textContent = (state.totalArrows > 0 ? Math.round((state.clearedCount / state.totalArrows) * 100) : 0) + "%";
+      elElement.textContent = state.element.icon + " " + state.element.name;
+      elArrows.textContent = Math.max(0, state.totalArrows - state.clearedCount) + "/" + state.totalArrows;
+      elThemePill.textContent = state.shape.icon + " " + state.shape.name;
+      btnZoomReset.textContent = state.zoom === 1.0 ? "FIT" : state.zoom.toFixed(1) + "x";
+    }
+
+    function render(ts) {
+      try {
+        ctx.clearRect(0, 0, viewW, viewH);
+        if (state.darkMode && state.darkStyle === "obsidian") { ctx.fillStyle = "#000000"; ctx.fillRect(0, 0, viewW, viewH); }
+        else if (state.darkMode) { ctx.fillStyle = "#0b1026"; ctx.fillRect(0, 0, viewW, viewH); }
+        else { ctx.fillStyle = state.theme.sky1; ctx.fillRect(0, 0, viewW, viewH); }
+        var m = getBoardMetrics(), cell = m.cell, lineW = Math.max(1.2, cell * 0.13);
+        for (var i = 0; i < state.arrows.length; i++) {
+          var a = state.arrows[i]; if (a.state === "cleared") continue;
+          if (a.state === "escaping") { a.travelDist += 0.45; if (a.travelDist >= a.exitDist) { a.state = "cleared"; state.clearedCount++; updateHUD(); continue; } }
+          else if (a.state === "colliding") {
+            if (a.collidePhase === 0) { a.collideT += 0.12; if (a.collideT >= 1) { a.travelDist = a.hitDist; a.collidePhase = 1; a.collideT = 0; triggerCollisionImpact(a); } else a.travelDist = a.hitDist * a.collideT * a.collideT; }
+            else { a.collideT += 0.1; if (a.collideT >= 1) { a.travelDist = 0; a.state = "idle"; a.collidePhase = 0; a.collideT = 0; } else a.travelDist = a.hitDist * (1 - a.collideT); }
+          }
+          var color = state.arrowColorMode === "white" ? LIGHT_ARROW_COLOR : (state.arrowColorMode === "black" ? BLACK_ARROW_COLOR : (state.darkMode && state.darkStyle === "obsidian" ? LIGHT_ARROW_COLOR : DARK_ARROW_PALETTE[a.colorIdx % DARK_ARROW_PALETTE.length]));
+          if (a.flashT > 0) { color = "#ef4444"; a.flashT = Math.max(0, a.flashT - 0.02); }
+          else if (state.previewArrowId === a.id || state.activeHintArrowId === a.id) color = PREVIEW_BLUE;
+          ctx.strokeStyle = color; ctx.lineWidth = lineW; ctx.beginPath();
+          for (var p = 0; p < a.cells.length; p++) {
+            var sx = m.ox + (a.cells[p].x + a.dx * a.travelDist + 0.5) * cell;
+            var sy = m.oy + (a.cells[p].y + a.dy * a.travelDist + 0.5) * cell;
+            if (p === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
+          }
+          ctx.stroke();
+        }
+        if (state.clearedCount >= state.totalArrows && state.totalArrows > 0 && !state.ended) {
+          state.ended = true; document.getElementById("modal-win").classList.add("open");
+        }
+      } catch (e) {}
+      requestAnimationFrame(render);
+    }
+
+    function loadLevel(lv) {
+      lv = Math.max(1, Math.min(TOTAL_LEVELS, lv));
+      var data = generateLevel(lv);
+      state.level = lv; state.chunkIdx = Math.floor((lv - 1) / CHUNK_SIZE);
+      state.theme = SCENIC_THEMES[(lv - 1) % SCENIC_THEMES.length]; state.element = ELEMENTS[(lv - 1) % ELEMENTS.length];
+      state.isHardcore = data.meta.isHardcore; state.isNightmare = data.meta.isNightmare; state.shape = data.shape;
+      state.cols = data.w; state.rows = data.h; state.mask = data.mask; state.arrows = data.arrows;
+      state.totalArrows = data.arrows.length; state.clearedCount = 0;
+      state.maxHearts = lv <= 20 ? 3 : (lv <= 50 ? 4 : 5); state.hearts = state.maxHearts; state._prevHearts = state.maxHearts;
+      state._penalizedPairs = {}; state._lastHeartLossAt = 0; state.timeLeft = state.timeTotal; state.waveMoves = 0;
+      state.paused = state.ended = state.defeatAnimActive = false; state.previewArrowId = state.activeHintArrowId = null;
+      closeAllModals(); updateHUD();
+    }
+
+    function closeAllModals() {
+      document.querySelectorAll(".modal-overlay").forEach(function (el) { el.classList.remove("open"); });
+      elSideMenu.classList.remove("open"); elMenuBackdrop.classList.remove("open"); state.paused = false;
+    }
+    function applyTheme() {
+      var isObsidian = state.darkMode && state.darkStyle === "obsidian";
+      document.body.classList.toggle("dark", state.darkMode);
+      document.body.classList.toggle("obsidian", isObsidian);
+      elMenuThemeVal.textContent = !state.darkMode ? "SCENIC" : (isObsidian ? "100% DARK" : "GALAXY");
+      document.getElementById("dark-galaxy").classList.toggle("active", state.darkMode && state.darkStyle === "galaxy");
+      document.getElementById("dark-obsidian").classList.toggle("active", isObsidian);
+      document.getElementById("bg-scenic").classList.toggle("active", !state.darkMode);
+      try { localStorage.setItem("pawscape_dark", state.darkMode ? "1" : "0"); localStorage.setItem("pawscape_dark_style", state.darkStyle); } catch (e) {}
+    }
+    function applyArrowColorMode(mode) {
+      state.arrowColorMode = mode;
+      ["auto", "white", "black"].forEach(function (m) { document.getElementById("color-" + m).classList.toggle("active", m === mode); });
+      try { localStorage.setItem("pawscape_arrow_color", mode); } catch (e) {}
+    }
+    function openLevelSelect() {
+      closeAllModals(); state.paused = true;
+      var tabs = document.getElementById("chunk-tabs"); tabs.innerHTML = "";
+      for (var c = 0; c < TOTAL_LEVELS / CHUNK_SIZE; c++) {
+        var b = document.createElement("button"); b.className = "chunk-tab" + (c === state.chunkIdx ? " active" : "");
+        b.textContent = (c * CHUNK_SIZE + 1) + "–" + ((c + 1) * CHUNK_SIZE); b.setAttribute("data-c", c);
+        b.onclick = function () { state.chunkIdx = parseInt(this.getAttribute("data-c"), 10); openLevelSelect(); }; tabs.appendChild(b);
+      }
+      var grid = document.getElementById("level-grid"); grid.innerHTML = "";
+      var start = state.chunkIdx * CHUNK_SIZE + 1, end = Math.min(TOTAL_LEVELS, start + CHUNK_SIZE - 1);
+      for (var lv = start; lv <= end; lv++) {
+        var sh = SHAPES[(lv - 1) % SHAPES.length], tile = document.createElement("div");
+        tile.className = "lvl-tile" + (lv === state.level ? " current" : "");
+        tile.innerHTML = '<div class="tile-content"><span class="tile-icon">' + sh.icon + '</span><span class="tile-num">Lv ' + lv + '</span><span class="tile-tag">' + sh.name + '</span></div>';
+        tile.setAttribute("data-lv", lv); tile.onclick = function () { loadLevel(parseInt(this.getAttribute("data-lv"), 10)); }; grid.appendChild(tile);
+      }
+      document.getElementById("modal-levels").classList.add("open");
+    }
+
+    canvas.addEventListener("click", function (e) { handleBoardTap(e.clientX, e.clientY); });
+    document.getElementById("btn-menu").onclick = function () { unlockAudio(); state.paused = true; elSideMenu.classList.add("open"); elMenuBackdrop.classList.add("open"); };
+    document.getElementById("btn-menu-close").onclick = closeAllModals;
+    elMenuBackdrop.onclick = closeAllModals;
+    document.getElementById("btn-help").onclick = function () { closeAllModals(); state.paused = true; document.getElementById("modal-tutorial").classList.add("open"); };
+    document.getElementById("menu-help").onclick = document.getElementById("btn-help").onclick;
+    document.getElementById("btn-tut-close").onclick = closeAllModals;
+    document.getElementById("menu-home").onclick = function () { closeAllModals(); state.paused = true; document.getElementById("home-screen").classList.remove("hidden"); };
+    document.getElementById("menu-levels").onclick = openLevelSelect;
+    document.getElementById("hud-level").onclick = openLevelSelect;
+    document.getElementById("btn-levels-close").onclick = closeAllModals;
+    document.getElementById("menu-restart").onclick = function () { loadLevel(state.level); };
+    document.getElementById("menu-zoom-reset").onclick = function () { state.zoom = 1.0; state.panX = state.panY = 0; closeAllModals(); updateHUD(); };
+    document.getElementById("menu-theme").onclick = function () {
+      if (!state.darkMode) { state.darkMode = true; state.darkStyle = "galaxy"; }
+      else if (state.darkStyle === "galaxy") { state.darkStyle = "obsidian"; }
+      else state.darkMode = false;
+      applyTheme();
+    };
+    document.getElementById("dark-galaxy").onclick = function () { state.darkMode = true; state.darkStyle = "galaxy"; applyTheme(); };
+    document.getElementById("dark-obsidian").onclick = function () { state.darkMode = true; state.darkStyle = "obsidian"; applyTheme(); };
+    document.getElementById("bg-scenic").onclick = function () { state.darkMode = false; applyTheme(); };
+    ["auto", "white", "black"].forEach(function (m) { document.getElementById("color-" + m).onclick = function () { applyArrowColorMode(m); }; });
+    document.getElementById("menu-music").onclick = function () { state.musicOn = !state.musicOn; elMenuMusicVal.textContent = state.musicOn ? "ON" : "OFF"; };
+    document.getElementById("menu-sfx").onclick = function () { state.sfxOn = !state.sfxOn; elMenuSfxVal.textContent = state.sfxOn ? "ON" : "OFF"; };
+    document.getElementById("menu-reset").onclick = function () { state.completed.clear(); try { localStorage.removeItem("pawscape_done"); } catch (e) {} loadLevel(1); };
+    btnHint.onclick = function () {
+      if (state.paused || state.ended || state.hints <= 0) return;
+      for (var i = 0; i < state.arrows.length; i++) {
+        if (state.arrows[i].state === "idle" && !findBlockerInfo(state.arrows[i])) {
+          state.hints--; state.activeHintArrowId = state.previewArrowId = state.arrows[i].id; updateHUD(); break;
+        }
+      }
+    };
+    document.getElementById("btn-zoom-in").onclick = function () { state.zoom = Math.min(8.0, +(state.zoom + 0.2).toFixed(1)); updateHUD(); };
+    document.getElementById("btn-zoom-out").onclick = function () { state.zoom = Math.max(0.3, +(state.zoom - 0.2).toFixed(1)); updateHUD(); };
+    document.getElementById("btn-zoom-reset").onclick = function () { state.zoom = 1.0; state.panX = state.panY = 0; updateHUD(); };
+    document.getElementById("btn-win-replay").onclick = function () { loadLevel(state.level); };
+    document.getElementById("btn-win-next").onclick = function () { loadLevel(state.level + 1); };
+    document.getElementById("btn-win-levels").onclick = openLevelSelect;
+    document.getElementById("btn-over-retry").onclick = function () { loadLevel(state.level); };
+    document.getElementById("btn-over-levels").onclick = openLevelSelect;
+    document.getElementById("btn-timeout-retry").onclick = function () { loadLevel(state.level); };
+    document.getElementById("btn-timeout-levels").onclick = openLevelSelect;
+
+    document.getElementById("btn-home-play").onclick = function () { document.getElementById("home-screen").classList.add("hidden"); state.paused = false; unlockAudio(); };
+    document.getElementById("btn-home-levels").onclick = function () { document.getElementById("home-screen").classList.add("hidden"); openLevelSelect(); };
+    document.getElementById("btn-home-dark").onclick = function () { state.darkMode = true; state.darkStyle = "obsidian"; applyTheme(); document.getElementById("home-screen").classList.add("hidden"); state.paused = false; };
+
+    setInterval(function () {
+      if (state.paused || state.ended) return;
+      state.timeLeft = Math.max(0, state.timeLeft - 1);
+      if (state.timeLeft <= 0) {
+        state.hearts = Math.max(0, state.hearts - 1); state.timeLeft = state.timeTotal;
+        if (state.hearts <= 0) { state.ended = true; document.getElementById("modal-timeout").classList.add("open"); }
+      }
+      updateHUD();
+    }, 1000);
+
+    window.addEventListener("resize", function () {
+      var dpr = Math.min(window.devicePixelRatio || 1, 2);
+      viewW = window.innerWidth || 360; viewH = window.innerHeight || 640;
+      canvas.width = Math.floor(viewW * dpr); canvas.height = Math.floor(viewH * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    });
+
+    applyTheme(); applyArrowColorMode(state.arrowColorMode);
+    window.dispatchEvent(new Event("resize"));
+    loadLevel(1); state.paused = true;
+    requestAnimationFrame(render);
+  })();
+  </script>
+</body>
+</html>
