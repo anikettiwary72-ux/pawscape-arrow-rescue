@@ -1619,7 +1619,8 @@
       state.isHardcore = data.meta.isHardcore; state.isNightmare = data.meta.isNightmare;
       state.shape = data.shape; state.cols = data.w; state.rows = data.h; state.mask = data.mask;
       state.arrows = data.arrows; state.totalArrows = data.arrows.length; state.clearedCount = 0;
-      state.hearts = 7; state.hints = 3; state.activeHintArrowId = null; state.nudgeArrowId = null; state.nudgeT = 0;
+      state.maxHearts = lv <= 20 ? 3 : (lv <= 50 ? 4 : 5);
+      state.hearts = state.maxHearts; state.hints = 3; state.activeHintArrowId = null; state.nudgeArrowId = null; state.nudgeT = 0;
       state.warn60 = state.warn80 = state.warn87 = state.warn93 = false;
       state.timeTotal = 60;
       state.timeLeft = 60;   
