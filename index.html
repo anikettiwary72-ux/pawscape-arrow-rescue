@@ -349,7 +349,9 @@
       <h1 class="home-title">Pawscape: Arrow Rescue</h1>
       <p class="home-sub">1-min wave reset • 7 hearts • 70+ arrow silhouettes</p>
       <div class="home-actions">
-        <button id="btn-home-play" class="home-play-btn" type="button">▶ Play Now</button>
+      <button id="btn-home-play" class="home-play-btn" type="button" aria-label="Play Now">
+  <img src="assets/home.png" alt="Play Now" onerror="this.style.display='none';this.parentElement.textContent='▶ Play Now';" />
+      </button>
         <div class="home-sec-row">
           <button id="btn-home-levels" class="home-sec-btn" type="button">🗺️ Levels</button>
           <button id="btn-home-dark" class="home-sec-btn" type="button">⚫ 100% Dark</button>
