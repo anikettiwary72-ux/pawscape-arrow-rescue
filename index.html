@@ -5,6 +5,50 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Pawscape: Arrow Rescue</title>
   <style>
+    .hp-heart {
+  display: inline-block;
+  transition: transform 0.2s ease, opacity 0.2s ease;
+}
+
+.hp-blink {
+  animation: heartBlink 0.75s ease-in-out infinite;
+}
+
+.hp-break {
+  animation: heartBreak 0.55s ease-out forwards;
+}
+
+@keyframes heartBlink {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 1;
+    filter: drop-shadow(0 0 6px rgba(248, 113, 113, 0.9));
+  }
+  50% {
+    transform: scale(0.82);
+    opacity: 0.22;
+    filter: drop-shadow(0 0 0 rgba(248, 113, 113, 0));
+  }
+}
+
+@keyframes heartBreak {
+  0% {
+    transform: scale(1.25) rotate(0deg);
+    opacity: 1;
+  }
+  25% {
+    transform: scale(1.1) rotate(-18deg) translateX(-3px);
+  }
+  55% {
+    transform: scale(0.95) rotate(18deg) translateY(4px);
+    opacity: 0.7;
+  }
+  100% {
+    transform: scale(0.35) rotate(-28deg) translateY(14px);
+    opacity: 0;
+  }
+}
+
     #btn-menu {
   width: 54px !important;
   height: 54px !important;
@@ -1651,15 +1695,29 @@
       elTimer.className = "pill" + (ratio < 0.2 ? " urgent" : "");
       elHintCount.textContent = state.hints;
       btnHint.className = "pill btn-pill" + (state.activeHintArrowId ? " locked" : "");
-      var hStr = "";
-      for (var i = 1; i <= 7; i++) {
-        if (i <= state.hearts) {
-          hStr += (i <= 2) ? "❤️" : (i <= 5 ? "💛" : "💚");
-        } else {
-          hStr += "🖤";
-        }
-      }
-      elHearts.textContent = hStr;
+      var maxH = Math.min(5, Math.max(1, state.maxHearts || (state.level <= 20 ? 3 : (state.level <= 50 ? 4 : 5))));
+var prevH = (typeof state._prevHearts === "number") ? state._prevHearts : state.hearts;
+var hHtml = "";
+
+for (var i = 1; i <= maxH; i++) {
+  var icon = "🖤";
+  if (i <= state.hearts) {
+    if (maxH === 3 || maxH === 4) {
+      icon = (i === 1) ? "❤️" : (i === 2 ? "💛" : "💚");
+    } else {
+      icon = (i === 1) ? "❤️" : (i <= 3 ? "💛" : "💚");
+    }
+  }
+
+  var cls = "hp-heart";
+  if (i <= state.hearts && state.hearts === 1) cls += " hp-blink";
+  if (i > state.hearts && i <= prevH) cls += " hp-break";
+
+  hHtml += '<span class="' + cls + '">' + icon + '</span>';
+}
+state._prevHearts = state.hearts;
+elHearts.innerHTML = hHtml;
+      
       elPct.textContent = (state.totalArrows > 0 ? Math.round((state.clearedCount / state.totalArrows) * 100) : 0) + "%";
       elElement.textContent = state.element.icon + " " + state.element.name;
       var rCount = 0;
