@@ -1,0 +1,67 @@
+
+name: Pawscape Android Build
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - 'index.html'
+      - 'assets/**'
+      - '.github/workflows/android-build.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Prepare game files
+        run: |
+          mkdir -p www
+          cp index.html www/
+          cp -r assets www/
+
+      - name: Install Capacitor
+        run: |
+          npm init -y
+          npm install @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
+
+      - name: Initialize Android project
+        run: |
+          npx cap init "Pawscape: Arrow Rescue" com.aniketdev.pawscape.arrow --web-dir=www
+          npx cap add android
+          npx cap sync android
+
+      - name: Build APK
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Upload Pawscape APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Pawscape-Arrow-APK
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
