@@ -23,6 +23,10 @@ public class PawscapeSigGuardPlugin extends Plugin {
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 PackageInfo info = pm.getPackageInfo(pkg, PackageManager.GET_SIGNING_CERTIFICATES);
+                if (info.signingInfo == null) {
+                    call.reject("No signingInfo found");
+                    return;
+                }
                 sigs = info.signingInfo.hasMultipleSigners()
                         ? info.signingInfo.getApkContentsSigners()
                         : info.signingInfo.getSigningCertificateHistory();
