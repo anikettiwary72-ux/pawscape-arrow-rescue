@@ -1,0 +1,10 @@
+{
+  "name": "pawscape-build",
+  "private": true,
+  "scripts": {
+    "obfuscate": "node scripts/obfuscate.js"
+  },
+  "devDependencies": {
+    "javascript-obfuscator": "^4.1.1"
+  }
+}
