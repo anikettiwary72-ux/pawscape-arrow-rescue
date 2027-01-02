@@ -2,7 +2,9 @@
   "name": "pawscape-build",
   "private": true,
   "scripts": {
-    "obfuscate": "node scripts/obfuscate.js"
+    "obfuscate": "node scripts/obfuscate.js",
+    "cap:sync": "npx cap sync android",
+    "check:gs": "node -e \"const fs=require('fs');const p='android/app/google-services.json';if(!fs.existsSync(p)){console.error('Missing google-services.json');process.exit(1);}const j=JSON.parse(fs.readFileSync(p,'utf8'));console.log('Project:',j.project_info&&j.project_info.project_id);\""
   },
   "devDependencies": {
     "javascript-obfuscator": "^4.1.1"
