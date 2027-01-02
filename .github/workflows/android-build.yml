@@ -71,8 +71,13 @@ jobs:
       - name: Apply custom Android launcher icon
         run: |
           ICON_SRC="assets/app-icon.png"
+          rm -f android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.png \
+                android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.png
           if [ -f "$ICON_SRC" ]; then
             for d in android/app/src/main/res/mipmap-*; do
+              case "$d" in
+                *anydpi*) continue ;;
+              esac
               if [ -d "$d" ]; then
                 cp "$ICON_SRC" "$d/ic_launcher.png"
                 cp "$ICON_SRC" "$d/ic_launcher_round.png"
