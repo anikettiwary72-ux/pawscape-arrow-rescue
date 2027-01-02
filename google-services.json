@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "855330946552",
+    "project_id": "pawscape-arrow-rescue-e32c1",
+    "storage_bucket": "pawscape-arrow-rescue-e32c1.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:855330946552:android:3ddd4113f589afce436a0d",
+        "android_client_info": {
+          "package_name": "com.aniketdev.pawscape.arrow"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "855330946552-ngg4reddv9rkqb398m5kl2te3v1p90hb.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.aniketdev.pawscape.arrow",
+            "certificate_hash": "e7750256b72986e30b85e34ee95b1d50a37ce1ac"
+          }
+        },
+        {
+          "client_id": "855330946552-prsaa07pmca36criq0gdis0shbt92d3c.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAxDoV8EPHKSQZ-SBmL4gO2iXJJlycJspw"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "855330946552-prsaa07pmca36criq0gdis0shbt92d3c.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
