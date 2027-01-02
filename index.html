@@ -3533,7 +3533,55 @@ enforceSignatureGuard: true,
 
     syncAuthUI();
     syncHintAdButton();
+function blockTamperedBuild(reason) {
+  state.paused = true;
+  state.ended = true;
+  var hs = document.getElementById("home-screen");
+  if (hs) hs.classList.add("hidden");
+  if (typeof elPetAlertText !== "undefined" && elPetAlertText) {
+    elPetAlertText.textContent = reason || "Signature mismatch! Official APK required.";
+  }
+  if (typeof elPetAlertBanner !== "undefined" && elPetAlertBanner) {
+    elPetAlertBanner.classList.add("show");
+  }
+}
 
+async function verifySignatureBridge() {
+  if (!PAWSCAPE_CONFIG.enforceSignatureGuard) return true;
+  var expected = (PAWSCAPE_CONFIG.expectedCertSha256 || "").replace(/:/g, "").trim().toLowerCase();
+  if (!expected || expected.indexOf("paste_your_64_hex") === 0) return true;
+
+  var cap = window.Capacitor;
+  var nativeGuard = cap && cap.Plugins && cap.Plugins.PawscapeSigGuard;
+  if (nativeGuard && typeof nativeGuard.getCertSha256 === "function") {
+    try {
+      var res = await nativeGuard.getCertSha256();
+      var actual = ((res && res.sha256) || "").replace(/:/g, "").trim().toLowerCase();
+      if (!actual || actual !== expected) {
+        blockTamperedBuild("Signature check failed!");
+        return false;
+      }
+    } catch (e) {
+      blockTamperedBuild("Signature bridge error!");
+      return false;
+    }
+  }
+  return true;
+}
+
+function init() {
+  try {
+    applyTheme();
+    applyArrowColorMode(state.arrowColorMode);
+    resizeCanvas();
+    state.paused = true;
+    requestAnimationFrame(render);
+    verifySignatureBridge().then(function (ok) {
+      if (!ok) return;
+      setTimeout(resizeCanvas, 60);
+    });
+  } catch (e) {}
+}
 
     function init() {
       try {
