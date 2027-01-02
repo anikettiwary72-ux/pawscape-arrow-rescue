@@ -1,4 +1,3 @@
-
 name: Pawscape Android Build
 
 on:
@@ -9,6 +8,7 @@ on:
     paths:
       - 'index.html'
       - 'assets/**'
+      - 'android/**'
       - '.github/workflows/android-build.yml'
 
 permissions:
@@ -32,11 +32,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - name: Setup Java
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '21'
+
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
         with:
@@ -57,21 +53,53 @@ jobs:
           npm init -y
           npm install @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
 
-      - name: Initialize Android project
+      - name: Initialize or Sync Android project
         run: |
-          npx cap init "Pawscape: Arrow Rescue" com.aniketdev.pawscape.arrow --web-dir=www
-          npx cap add android
+          if [ ! -f capacitor.config.json ] && [ ! -f capacitor.config.ts ]; then
+            npx cap init "Pawscape: Arrow Rescue" com.aniketdev.pawscape.arrow --web-dir=www
+          fi
+          if [ ! -d android ]; then
+            npx cap add android
+          fi
           npx cap sync android
 
-      - name: Build APK
+      - name: Build Debug APK
         run: |
           cd android
           chmod +x gradlew
           ./gradlew assembleDebug
 
-      - name: Upload Pawscape APK
+      - name: Build Signed Release APK (if secrets are configured)
+        env:
+          KEYSTORE_BASE64: ${{ secrets.PAWSCAPE_KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.PAWSCAPE_KEYSTORE_PASS }}
+          KEY_ALIAS: ${{ secrets.PAWSCAPE_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.PAWSCAPE_KEY_PASS }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASS" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASS" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > android/app/pawscape-release.jks
+            cd android
+            chmod +x gradlew
+            ./gradlew assembleRelease \
+              -Pandroid.injected.signing.store.file=app/pawscape-release.jks \
+              -Pandroid.injected.signing.store.password="$KEYSTORE_PASS" \
+              -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
+              -Pandroid.injected.signing.key.password="$KEY_PASS"
+            rm -f app/pawscape-release.jks
+          else
+            echo "Release signing secrets not set; skipping signed release APK."
+          fi
+
+      - name: Upload Debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: Pawscape-Arrow-APK
+          name: Pawscape-Arrow-Debug-APK
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+
+      - name: Upload Release APK (if built)
+        if: hashFiles('android/app/build/outputs/apk/release/*.apk') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: Pawscape-Arrow-Release-APK
+          path: android/app/build/outputs/apk/release/*.apk
