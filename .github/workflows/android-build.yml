@@ -78,15 +78,19 @@ jobs:
       - name: Initialize or Sync Android project
         run: |
           mkdir -p /tmp/pawscape_java_backup
+          cp android/app/google-services.json /tmp/google-services.json 2>/dev/null || true
           if [ -d android/app/src/main/java/com/aniketdev/pawscape/arrow ]; then
             cp android/app/src/main/java/com/aniketdev/pawscape/arrow/*.java /tmp/pawscape_java_backup/ 2>/dev/null || true
           fi
-          if [ ! -d android ]; then
+          if [ ! -f android/gradlew ]; then
+            rm -rf android
             if [ ! -f capacitor.config.json ] && [ ! -f capacitor.config.ts ]; then
               npx cap init "Pawscape: Arrow Rescue" com.aniketdev.pawscape.arrow --web-dir=www
             fi
             npx cap add android
           fi
+          mkdir -p android/app
+          cp /tmp/google-services.json android/app/google-services.json 2>/dev/null || true
           mkdir -p android/app/src/main/java/com/aniketdev/pawscape/arrow
           cp /tmp/pawscape_java_backup/*.java android/app/src/main/java/com/aniketdev/pawscape/arrow/ 2>/dev/null || true
           npx cap sync android
