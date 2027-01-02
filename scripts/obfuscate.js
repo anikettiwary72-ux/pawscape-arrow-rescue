@@ -16,7 +16,7 @@ const outHtml = srcHtml.replace(
     const res = JavaScriptObfuscator.obfuscate(code, {
       compact: true,
       controlFlowFlattening: false,
-      stringArray: true,
+      stringArray: !isModule,
       stringArrayEncoding: isModule ? [] : ["base64"],
       reservedNames: [
         "pawscapeFirebase",
@@ -24,10 +24,13 @@ const outHtml = srcHtml.replace(
         "closeFirebaseLoginModal",
         "continueWithGoogleCloudSync",
         "syncFirebaseCloud",
-        "Capacitor"
+        "Capacitor",
+        "PawscapeSigGuard",
+        "getCertSha256"
       ]
     });
-    return `<script${attrs}>${res.getObfuscatedCode()}</script>`;
+    const obf = res.getObfuscatedCode().replace(/\$/g, "$$$$");
+    return `<script${attrs}>${obf}</script>`;
   }
 );
 
