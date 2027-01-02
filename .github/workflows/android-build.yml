@@ -6,8 +6,8 @@ on:
     branches:
       - main
     paths:
-     ​- 'package.json'
-     ​- 'scripts/obfuscate.js'
+      - 'package.json'
+      - 'scripts/obfuscate.js'
       - 'index.html'
       - 'assets/**'
       - 'android/**'
@@ -28,17 +28,18 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: 'npm'
 
       - name: Setup Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '21'
+
       - name: Install & Obfuscate
         run: |
           npm install --no-audit --no-fund
           npm run obfuscate
- 
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
@@ -51,28 +52,37 @@ jobs:
 
       - name: Prepare game files
         run: |
+          rm -rf www
           mkdir -p www
-          cp index.html www/
-          cp -r assets www/
+          if [ -f build-www/index.html ]; then
+            cp build-www/index.html www/index.html
+          else
+            cp index.html www/index.html
+          fi
+          if [ -d build-www/assets ]; then
+            cp -r build-www/assets/* www/assets/ 2>/dev/null || cp -r build-www/assets www/
+          elif [ -d assets ]; then
+            cp -r assets www/
+          fi
 
       - name: Install Capacitor
         run: |
-          npm init -y
-          npm install @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
+          npm install --no-save --no-audit --no-fund @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
 
       - name: Initialize or Sync Android project
         run: |
           mkdir -p /tmp/pawscape_java_backup
           if [ -d android/app/src/main/java/com/aniketdev/pawscape/arrow ]; then
-            cp android/app/src/main/java/com/aniketdev/pawscape/arrow/*.java /tmp/pawscape_java_backup/
+            cp android/app/src/main/java/com/aniketdev/pawscape/arrow/*.java /tmp/pawscape_java_backup/ 2>/dev/null || true
           fi
-          rm -rf android
-          if [ ! -f capacitor.config.json ] && [ ! -f capacitor.config.ts ]; then
-            npx cap init "Pawscape: Arrow Rescue" com.aniketdev.pawscape.arrow --web-dir=www
+          if [ ! -d android ]; then
+            if [ ! -f capacitor.config.json ] && [ ! -f capacitor.config.ts ]; then
+              npx cap init "Pawscape: Arrow Rescue" com.aniketdev.pawscape.arrow --web-dir=www
+            fi
+            npx cap add android
           fi
-          npx cap add android
           mkdir -p android/app/src/main/java/com/aniketdev/pawscape/arrow
-          cp /tmp/pawscape_java_backup/*.java android/app/src/main/java/com/aniketdev/pawscape/arrow/
+          cp /tmp/pawscape_java_backup/*.java android/app/src/main/java/com/aniketdev/pawscape/arrow/ 2>/dev/null || true
           npx cap sync android
 
       - name: Apply custom Android launcher icon
