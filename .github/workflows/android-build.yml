@@ -34,6 +34,10 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      - name: Install & Obfuscate
+        run: |
+          npm ci
+          npm run obfuscate
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
