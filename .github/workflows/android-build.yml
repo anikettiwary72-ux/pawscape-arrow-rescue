@@ -28,7 +28,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: 'npm'
 
       - name: Setup Java
         uses: actions/setup-java@v4
@@ -68,6 +67,13 @@ jobs:
       - name: Install Capacitor
         run: |
           npm install --no-save --no-audit --no-fund @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
+
+      - name: Verify google-services.json
+        run: |
+          if [ ! -f android/app/google-services.json ]; then
+            echo "Error: android/app/google-services.json not found."
+            exit 1
+          fi
 
       - name: Initialize or Sync Android project
         run: |
