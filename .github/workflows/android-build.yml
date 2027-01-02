@@ -68,6 +68,21 @@ jobs:
           cp /tmp/pawscape_java_backup/*.java android/app/src/main/java/com/aniketdev/pawscape/arrow/
           npx cap sync android
 
+      - name: Apply custom Android launcher icon
+        run: |
+          ICON_SRC="assets/app-icon.png"
+          if [ -f "$ICON_SRC" ]; then
+            for d in android/app/src/main/res/mipmap-*; do
+              if [ -d "$d" ]; then
+                cp "$ICON_SRC" "$d/ic_launcher.png"
+                cp "$ICON_SRC" "$d/ic_launcher_round.png"
+                cp "$ICON_SRC" "$d/ic_launcher_foreground.png"
+              fi
+            done
+          else
+            echo "Warning: $ICON_SRC not found, keeping default Capacitor icon."
+          fi
+
       - name: Build Debug APK
         run: |
           cd android
