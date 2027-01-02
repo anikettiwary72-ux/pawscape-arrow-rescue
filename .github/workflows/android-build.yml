@@ -53,8 +53,8 @@ jobs:
           npm init -y
           npm install @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
 
-             - name: Initialize or Sync Android project
-          run: |
+      - name: Initialize or Sync Android project
+        run: |
           mkdir -p /tmp/pawscape_java_backup
           if [ -d android/app/src/main/java/com/aniketdev/pawscape/arrow ]; then
             cp android/app/src/main/java/com/aniketdev/pawscape/arrow/*.java /tmp/pawscape_java_backup/
