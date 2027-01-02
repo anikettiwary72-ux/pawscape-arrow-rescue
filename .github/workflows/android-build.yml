@@ -36,7 +36,11 @@ jobs:
           java-version: '21'
       - name: Install & Obfuscate
         run: |
-          npm ci
+          - name: Install & Obfuscate
+          run: |
+          npm install --no-audit --no-fund
+          npm run obfuscate
+
           npm run obfuscate
 
       - name: Setup Android SDK
